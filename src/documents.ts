@@ -1,0 +1,257 @@
+// The open documents and everything that happens to them as files: opening,
+// saving, closing and keeping drafts of unsaved work.
+
+import { blankDocumentBytes, type DocxEditorInstance } from "@docx-editor.dev/core/editor";
+import { ask, toast } from "./dialogs";
+import { docxToOdt, FormatError, openDocument, type Format, type Loss } from "./formats";
+import { t, type TextKey } from "./i18n";
+import * as platform from "./platform";
+import { getSettings } from "./settings";
+import { createStore } from "./store";
+
+export interface Doc {
+  readonly key: string;
+  name: string;
+  /** The file it was opened from or last saved to; null while it only exists here. */
+  file: number | null;
+  /** What that file is. */
+  format: Format;
+  /** What the editor starts from; later changes live in the editor only. */
+  readonly bytes: Uint8Array;
+  readonly losses: Loss[];
+  lossesSeen: boolean;
+  mode: "edit" | "view";
+  dirty: boolean;
+  /** Counts changes, so that typing during a save leaves the document unsaved. */
+  changes: number;
+  /** The user already chose to keep writing ODT. */
+  keepOdt: boolean;
+  busy: boolean;
+}
+
+const store = createStore<{ docs: Doc[]; active: string | null; loading: string | null }>({ docs: [], active: null, loading: null });
+export const useDocuments = store.use;
+export const activeDoc = () => store.get().docs.find((doc) => doc.key === store.get().active) ?? null;
+
+const editors = new Map<string, DocxEditorInstance>();
+export const setEditor = (key: string, editor: DocxEditorInstance) => editors.set(key, editor);
+export const editorOf = (key: string) => editors.get(key);
+
+export const update = (key: string, change: Partial<Doc>) =>
+  store.set({ docs: store.get().docs.map((doc) => (doc.key === key ? { ...doc, ...change } : doc)) });
+const get = (key: string) => store.get().docs.find((doc) => doc.key === key);
+
+const LOSS_TEXTS: Record<Loss, TextKey> = {
+  comments: "lossComments", changes: "lossChanges", objects: "lossObjects", equations: "lossEquations",
+  charts: "lossCharts", images: "lossImages", formatting: "lossFormatting",
+};
+export const describeLosses = (losses: Loss[]) => losses.map((loss) => t(LOSS_TEXTS[loss])).join(", ");
+
+const ERRORS: Record<FormatError["code"], TextKey> = {
+  password: "errorPassword", damaged: "errorDamaged", rtf: "errorRtf", unknown: "errorUnknown", "too-large": "errorTooLarge",
+};
+const reason = (error: unknown) => (error instanceof FormatError ? t(ERRORS[error.code]) : error instanceof Error ? error.message : String(error));
+
+function add(doc: Pick<Doc, "name" | "file" | "format" | "bytes"> & Partial<Doc>) {
+  const { docs } = store.get();
+  const entry: Doc = {
+    key: crypto.randomUUID(), losses: [], lossesSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
+  };
+  // An untouched new document gives way to the first real one.
+  const kept = docs.filter((other) => other.file !== null || other.dirty || other.changes > 0 || entry.file === null);
+  store.set({ docs: [...kept, entry], active: entry.key });
+}
+
+export const activate = (key: string) => store.set({ active: key });
+
+export function newDocument() {
+  add({ name: `${t("untitled")}.docx`, file: null, format: "docx", bytes: blankDocumentBytes(), mode: "edit" });
+}
+
+/** Lets the "opening" message appear before a conversion keeps the page busy. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, document.hidden ? 0 : 30));
+
+async function open(name: string, file: number | null, read: () => Promise<Uint8Array>, extra: Partial<Doc> = {}) {
+  store.set({ loading: name });
+  try {
+    await painted();
+    const { format, docx, losses } = openDocument(await read());
+    add({ name, file, format, bytes: docx, losses, ...extra });
+  } catch (error) {
+    console.error(error);
+    toast(t("openFailed", name, reason(error)));
+  } finally {
+    store.set({ loading: null });
+  }
+}
+
+/** Opens what the user chose, one after the other; files that are already open come to the front. */
+let queue = Promise.resolve();
+export const openWaitingFiles = () => (queue = queue.then(async () => {
+  for (const { id, name } of await platform.takeOpenedFiles()) {
+    const known = store.get().docs.find((doc) => doc.file === id);
+    if (known) activate(known.key);
+    else await open(name, id, () => platform.readFile(id));
+  }
+}).catch((error: unknown) => toast(reason(error))));
+
+export async function openDropped(files: Iterable<File>) {
+  for (const file of files) await open(file.name, null, async () => new Uint8Array(await file.arrayBuffer()));
+}
+
+// ---- Saving ------------------------------------------------------------------
+
+const withExtension = (name: string, format: Format) => `${name.replace(/\.(docx?|odt)$/i, "")}.${format}`;
+
+/** The document as DOCX, as it is right now. */
+export async function currentDocx(key: string): Promise<Uint8Array> {
+  const editor = editors.get(key);
+  return editor ? new Uint8Array(await editor.save()) : get(key)!.bytes;
+}
+
+/** False when the user backed out or it failed. */
+export async function save(key: string, saveAs = false): Promise<boolean> {
+  const doc = get(key);
+  if (!doc || doc.busy) return false;
+  update(key, { busy: true });
+  try {
+    let format: Format = "docx";
+    if (doc.format === "odt" && doc.file !== null) {
+      if (doc.keepOdt && !saveAs) format = "odt";
+      else {
+        const answer = await ask({
+          title: t("odtSaveTitle"), text: t("odtSaveText"),
+          choices: [{ id: "docx", label: t("saveAsDocx"), kind: "primary", note: t("recommended") }, { id: "odt", label: t("saveAsOdt") }],
+        });
+        if (answer === null) return false;
+        format = answer as Format;
+      }
+    }
+    const { changes } = get(key)!;
+    const docx = await currentDocx(key);
+    const converted = format === "odt" ? docxToOdt(docx) : null;
+    const bytes = converted?.bytes ?? docx;
+    let { file, name } = doc;
+    // A different format needs a new file: the one that was opened is never overwritten with it.
+    if (saveAs || file === null || format !== doc.format) {
+      const target = await platform.saveFileAs(withExtension(name, format), bytes);
+      if (!target) return false;
+      ({ id: file, name } = target);
+    } else {
+      try {
+        await platform.saveFile(file, bytes);
+      } catch (error) {
+        if (!(error instanceof platform.ChangedError)) throw error;
+        const answer = await ask({
+          title: t("changedTitle"), text: t("changedText", name),
+          choices: [{ id: "overwrite", label: t("overwrite"), kind: "danger" }, { id: "saveAs", label: t("saveAs") }],
+        });
+        if (answer === null) return false;
+        if (answer === "overwrite") await platform.saveFile(file, bytes, true);
+        else {
+          const target = await platform.saveFileAs(withExtension(name, format), bytes);
+          if (!target) return false;
+          ({ id: file, name } = target);
+        }
+      }
+    }
+    const dirty = get(key)!.changes !== changes;
+    update(key, { file, name, format, dirty, keepOdt: format === "odt" });
+    if (!dirty) await platform.removeDraft(key).catch(console.error);
+    toast(converted?.losses.length ? t("odtLosses", describeLosses(converted.losses)) : t("saved", name));
+    return true;
+  } catch (error) {
+    console.error(error);
+    toast(t("saveFailed", reason(error)));
+    return false;
+  } finally {
+    update(key, { busy: false });
+  }
+}
+
+/** Saves or drops the changes, as the user wants; false when they want to go on. */
+async function settle(key: string): Promise<boolean> {
+  const doc = get(key);
+  if (!doc?.dirty) return true;
+  activate(key);
+  const answer = await ask({
+    title: t("closeTitle"), text: t("closeText", doc.name),
+    choices: [{ id: "save", label: t("save"), kind: "primary" }, { id: "drop", label: t("dontSave"), kind: "danger" }],
+  });
+  if (answer === "drop") return true;
+  return answer === "save" && (await save(key)) && settle(key);
+}
+
+export async function closeDocument(key: string): Promise<boolean> {
+  if (!(await settle(key))) return false;
+  await platform.removeDraft(key).catch(console.error);
+  const { docs, active } = store.get();
+  const index = docs.findIndex((doc) => doc.key === key);
+  const left = docs.filter((doc) => doc.key !== key);
+  editors.delete(key);
+  closed.forEach((listener) => listener(key));
+  store.set({ docs: left, active: active === key ? (left[Math.min(index, left.length - 1)]?.key ?? null) : active });
+  return true;
+}
+
+/** Others keep things for a document too. */
+const closed = new Set<(key: string) => void>();
+export const onDocumentClosed = (listener: (key: string) => void) => closed.add(listener);
+
+let closing = false;
+/** The window is about to close: every unsaved document gets its question first. */
+export async function closeApp() {
+  await platform.closeAcknowledged();
+  if (closing) return;
+  closing = true;
+  try {
+    const { docs } = store.get();
+    for (const doc of docs) if (!(await settle(doc.key))) return;
+    for (const doc of docs) await platform.removeDraft(doc.key).catch(console.error);
+    await platform.quit();
+  } finally {
+    closing = false;
+  }
+}
+
+// ---- Drafts ------------------------------------------------------------------
+
+const DRAFT_DELAY = 20_000;
+const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function changed(key: string) {
+  const doc = get(key);
+  if (!doc) return;
+  update(key, { dirty: true, changes: doc.changes + 1 });
+  if (!platform.desktop || draftTimers.has(key)) return;
+  draftTimers.set(key, setTimeout(async () => {
+    draftTimers.delete(key);
+    try {
+      const bytes = get(key)?.dirty ? await currentDocx(key) : null;
+      // It may have been saved or closed while the draft was being made.
+      if (bytes && get(key)?.dirty) await platform.saveDraft(key, get(key)!.name, bytes);
+    } catch (error) {
+      console.error("Keeping a draft failed:", error);
+    }
+  }, DRAFT_DELAY));
+}
+
+/** After a crash: offers what was not saved. */
+export async function offerDrafts() {
+  const drafts = await platform.drafts();
+  if (!drafts.length) return;
+  const answer = await ask({
+    title: t("recoverTitle"), text: t("recoverText"), items: drafts.map((draft) => `${draft.name} · ${new Date(draft.time).toLocaleString(document.documentElement.lang)}`),
+    choices: [{ id: "open", label: t("recoverOpen"), kind: "primary" }, { id: "drop", label: t("recoverDiscard"), kind: "danger" }],
+  });
+  if (answer === null) return; // Asked again next time.
+  for (const draft of drafts) {
+    if (answer === "open") {
+      const bytes = await platform.readDraft(draft.key);
+      await open(withExtension(t("recoveredName", draft.name.replace(/\.\w+$/, "")), "docx"), null, async () => bytes, { dirty: true, changes: 1 });
+      const doc = activeDoc();
+      if (doc) await platform.saveDraft(doc.key, doc.name, bytes);
+    }
+    await platform.removeDraft(draft.key);
+  }
+}
