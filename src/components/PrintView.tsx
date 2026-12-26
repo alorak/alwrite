@@ -9,6 +9,7 @@ import { packagedFonts } from "@docx-editor.dev/fonts";
 import { DocxEditor, useFonts } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { breaksIn } from "../page-breaks";
+import { displayMode, MODULES } from "../review";
 
 const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
 
@@ -28,7 +29,7 @@ function separateLetters(page: HTMLElement, copy: HTMLElement) {
   const runs = page.querySelectorAll<HTMLElement>(".layout-run-text");
   copy.querySelectorAll<HTMLElement>(".layout-run-text").forEach((run, index) => {
     if (run.style.fontVariantLigatures !== "normal") return;
-    run.style.width = `${runs[index]!.getBoundingClientRect().width}px`;
+    run.style.width = getComputedStyle(runs[index]!).width; // Unlike the size on screen, the same in a turned text box.
     run.style.fontVariantLigatures = "none";
   });
 }
@@ -102,7 +103,7 @@ async function collect(host: HTMLElement, editor: DocxEditorInstance, output: HT
 }
 
 /** `output` prints or writes what stands ready, on paper of this size in points. */
-export function PrintView({ bytes, output: send, onDone }: { bytes: Uint8Array; output: (width: number, height: number) => Promise<void>; onDone: (error?: string) => void }) {
+export function PrintView({ bytes, changes, output: send, onDone }: { bytes: Uint8Array; changes: boolean; output: (width: number, height: number) => Promise<void>; onDone: (error?: string) => void }) {
   const fonts = useFonts(packagedFonts());
   const host = useRef<HTMLDivElement>(null);
   const output = useRef<HTMLDivElement>(null);
@@ -126,7 +127,7 @@ export function PrintView({ bytes, output: send, onDone }: { bytes: Uint8Array; 
   return createPortal(
     <>
       <div ref={host} className="docx-editor print-source" aria-hidden inert>
-        <DocxEditor.Root document={bytes} fonts={fonts} mode="view" zoom={1} colorMode="light" onReady={(editor) => void start(editor)}>
+        <DocxEditor.Root document={bytes} fonts={fonts} mode="view" modules={MODULES} reviewDisplayMode={displayMode(changes)} zoom={1} colorMode="light" onReady={(editor) => void start(editor)}>
           <DocxEditor.Viewport style={{ width: 1400, height: 1800 }}><DocxEditor.Content /></DocxEditor.Viewport>
         </DocxEditor.Root>
       </div>

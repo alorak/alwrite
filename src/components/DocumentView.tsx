@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { packagedFonts } from "@docx-editor.dev/fonts";
-import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
+import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useDocxEditor, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import en from "@docx-editor.dev/i18n/en";
 import tr from "@docx-editor.dev/i18n/tr";
 import { Info, X } from "lucide-react";
-import { useUi } from "../actions";
+import { setUi, useUi } from "../actions";
+import { installCharts } from "../charts";
 import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
@@ -14,9 +15,11 @@ import { hasPassword } from "../formats";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
 import { choosePdf, isAndroid, printPage, writePdf } from "../platform";
-import { useDark, useSettings } from "../settings";
+import { displayMode, MODULES, useRemarks } from "../review";
+import { changeSettings, useCompact, useDark, useSettings } from "../settings";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
+import { ReviewPane } from "./ReviewPane";
 import { SearchPanel } from "./SearchPanel";
 import { selectFailure, selectLocked, selectProtection } from "./selectors";
 import { Tabs, Topbar } from "./Topbar";
@@ -86,8 +89,14 @@ function ProtectionNotice({ doc }: { doc: Doc }) {
 }
 
 function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
-  const { search, assistant } = useUi();
-  const { outline } = useSettings();
+  const { search, assistant, review: overlay } = useUi();
+  const { outline, review, changes } = useSettings();
+  const compact = useCompact();
+  const remarks = useRemarks();
+  const showReview = remarks.length > 0 && (compact ? overlay && active : review);
+  const toggleReview = () => compact ? setUi({ review: !overlay }) : changeSettings({ review: !review });
+  const editor = useDocxEditor();
+  useEffect(() => { editor?.exec({ type: "setReviewDisplayMode", mode: displayMode(changes) }); }, [editor, changes]);
   const failure = useEditorState(selectFailure);
   const broken = Boolean(failure);
   useEffect(() => { if (broken) void rebuild(doc.key); }, [broken, doc.key]);
@@ -130,7 +139,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
 
   return (
     <>
-      <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} />
+      <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} review={remarks.length ? { count: remarks.filter(({ item }) => changes || item.kind === "comment").length, open: showReview, toggle: toggleReview } : null} />
       <Tabs />
       {doc.mode === "edit" && <EditorToolbar pageSetup={openPageSetup} />}
       <LossNotice doc={doc} />
@@ -143,10 +152,11 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
           {failure && <div className="failure" role="alert"><strong>{t("errorEditor")}</strong><small>{failure.code}</small></div>}
           <DocxEditor.RefusalNotice />
         </div>
+        {showReview && <ReviewPane remarks={remarks} onClose={toggleReview} />}
         {assistant && <AssistantPanel doc={doc} />}
       </div>
       <DocxEditor.PageSetupDialog open={pageSetup} onClose={() => setPageSetup(false)} />
-      {printing && <PrintView bytes={printing.bytes} output={(width, height) => printing.pdf ? writePdf(printing.pdf, width, height) : printPage(width, height)} onDone={printed} />}
+      {printing && <PrintView bytes={printing.bytes} changes={changes} output={(width, height) => printing.pdf ? writePdf(printing.pdf, width, height) : printPage(width, height)} onDone={printed} />}
     </>
   );
 }
@@ -155,6 +165,8 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   const language = useLanguage();
   const dark = useDark();
   const fonts = useFonts(packagedFonts());
+  useMemo(() => installCharts(LOCALES[language]), [language]);
+  const { changes } = useSettings();
   const [editor, setReady] = useState<DocxEditorInstance | null>(null);
   const onReady = useCallback((ready: unknown) => { setEditor(doc.key, ready as DocxEditorInstance); setReady(ready as DocxEditorInstance); }, [doc.key]);
   const onChange = useCallback((change: { source?: string }) => { if (!change.source) changed(doc.key); }, [doc.key]);
@@ -168,7 +180,7 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
     <div className={className} inert={!active}>
       <LocaleProvider i18n={CATALOGS[language]}>
         <DocxEditor.Root document={doc.bytes} fonts={fonts} mode={doc.mode} locale={LOCALES[language]} measurementUnit="cm" colorMode={dark ? "dark" : "light"}
-          popups={popups} onReady={onReady} onChange={onChange} onFontError={console.error}>
+          modules={MODULES} reviewDisplayMode={displayMode(changes)} popups={popups} onReady={onReady} onChange={onChange} onFontError={console.error}>
           <Workspace doc={doc} active={active} />
         </DocxEditor.Root>
       </LocaleProvider>

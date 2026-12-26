@@ -17,7 +17,8 @@
 
 ## Özellikler
 
-- Word'deki gibi gerçek sayfalar: üst ve alt bilgi, dipnot, tablo, resim, sayfa numarası
+- Word'deki gibi gerçek sayfalar: üst ve alt bilgi, dipnot, tablo, resim, grafik, sayfa numarası
+- Yorumlar ve izlenen değişiklikler sayfanın yanında: tıklayınca yerine gider, silinen metin gösterilir ya da gizlenir
 - Belge düzenlemeye hazır açılır. Okumak için **Görüntüle** modu vardır, istenirse varsayılan yapılır
 - Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı, yazdırma ve PDF olarak dışa aktarma
 - DOCX aynı dosyaya kaydedilir, ODT istenirse ODT kalır
@@ -45,7 +46,7 @@ Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indir
 | **ODT** | Evet | DOCX (önerilir) ya da ODT; alwrite ilk seferde sorar |
 | **DOC** (Word 97–2003) | Evet | Yeni bir DOCX olarak; eski dosya hiç değişmez |
 
-DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler ve sayfa düzeni taşınır. Çizim şekilleri, yorumlar ve değişiklik izleme geçmişi taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. Word 6/95 dosyaları düz metin olarak açılır.
+DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler ve sayfa düzeni taşınır. Çizim şekilleri, yorumlar ve değişiklik izleme geçmişi taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. DOCX dosyalarında yorumlar, değişiklikler ve grafikler görünür ama henüz düzenlenemez, yazdıklarınız da değişiklik olarak izlenmez. Word 6/95 dosyaları düz metin olarak açılır.
 
 Parolayla kilitli belgeler parolasıyla açılır ve aynı parolayla kaydedilir. Bozuk dosyaların kurtarılabilen kısmı açılır; kaydedince yeni bir dosya oluşur.
 

@@ -169,6 +169,7 @@ button:disabled { opacity: .5; }
 }
 :root .docx-editor.dark :is(.docx-page-content, .docx-hf > *, .docx-hf-behind-layer, .docx-notes, .docx-drawing-layer),
 :root .docx-editor.dark :is(.docx-page-content, .docx-hf, .docx-hf-behind-layer, .docx-notes, .docx-drawing-layer) :is([data-highlight], img, svg, canvas, video, [data-no-color-invert]) { filter: none !important; }
+:root .docx-editor.dark .docx-page .docx-drawing-placeholder-card:not([data-docx-customized]) { background: #f3f4f6; border-color: #c8c8c8; color: #6b7280; }
 :root .docx-editor.dark .docx-page ::selection { background-color: rgb(26 115 232 / .3) !important; }
 :root .docx-editor.dark :is(.docx-comment-overlay, .docx-text-highlight-overlay) { mix-blend-mode: multiply; }
 
@@ -183,6 +184,21 @@ button:disabled { opacity: .5; }
 .outline-list { flex: 1; min-height: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .outline-link { flex: none; padding: 8px 8px 8px calc(8px + var(--outline-depth) * 13px); border: 0; border-radius: 7px; background: transparent; color: var(--al-text-2); font-size: 12px; font-weight: 600; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
 .outline-link:hover, .outline-link.active { background: var(--al-accent-soft); color: var(--al-accent-text); }
+
+.review-button { position: relative; } .review-button b { position: absolute; top: 1px; right: 0; min-width: 15px; padding: 0 3px; border-radius: 8px; background: var(--al-accent); color: #fff; font-size: 9.5px; line-height: 15px; text-align: center; }
+.review-pane { flex: 0 0 300px; min-width: 0; display: flex; flex-direction: column; background: var(--al-surface); border-left: 1px solid var(--al-border); }
+.review-head { flex: none; display: flex; align-items: center; padding: 8px 8px 4px 14px; color: var(--al-text-2); font-size: 12px; } .review-head strong { flex: 1; }
+.review-option { flex: none; display: flex; align-items: center; gap: 7px; padding: 2px 14px 10px; color: var(--al-muted); font-size: 12px; }
+.review-list { flex: 1; min-height: 0; padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.remark { flex: none; display: block; padding: 10px 12px; border: 1px solid var(--al-border); border-radius: 10px; background: var(--al-surface-2); color: var(--al-text); font-size: 12.5px; line-height: 1.5; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 84px; }
+.remark:not(:disabled):hover { border-color: var(--al-accent-border); } .remark.active { border-color: var(--al-accent-border); background: var(--al-accent-soft); } .remark:disabled { cursor: default; }
+.remark-head { display: flex; align-items: center; gap: 7px; } .remark-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.remark-face { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--al-accent); color: #fff; font-size: 9px; font-weight: 750; line-height: 22px; text-align: center; }
+.remark-head time { flex: none; margin-left: auto; color: var(--al-faint); font-size: 10.5px; }
+.remark p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
+.remark-kind { color: var(--al-muted); font-weight: 650; } .remark del { color: var(--al-faint); } .remark ins { text-decoration: none; }
+.remark-reply { margin-top: 10px; padding: 8px 0 0 10px; border-left: 2px solid var(--al-border-strong); }
+.remark.resolved > :is(.remark-head, p, .remark-reply) { opacity: .62; } .remark small { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; color: var(--al-muted); font-size: 11px; } .remark small svg { width: 13px; height: 13px; }
 
 .search-panel { position: absolute; z-index: 60; top: 12px; right: 22px; width: min(400px, calc(100% - 34px)); padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--al-border); border-radius: 13px; background: var(--al-surface); box-shadow: 0 12px 40px var(--al-shadow); }
 .search-row { display: flex; align-items: center; gap: 4px; }
@@ -284,7 +300,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .toast { max-width: min(90vw, 560px); padding: 12px 17px; border-radius: 10px; background: var(--al-toast); color: #fff; font-size: 12.5px; line-height: 1.5; text-align: center; box-shadow: 0 8px 26px var(--al-shadow); }
 
 @media (max-width: 1080px) { .segmented span, .assistant-button span, .page-field span { display: none; } }
-@media (max-width: 820px) { .format-chip, .page-field, .toolbar-divider { display: none; } .left-pane { flex-basis: 170px; } .assistant { flex-basis: 290px; } }
+@media (max-width: 820px) { .format-chip, .page-field, .toolbar-divider { display: none; } .left-pane { flex-basis: 170px; } .assistant { flex-basis: 290px; } .review-pane { flex-basis: 240px; } }
 /* ---- Android ---- */
 /* Fingers need more room than a mouse. */
 .android .topbar { gap: 6px; padding: 5px 8px 5px 14px; }
@@ -298,6 +314,8 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .android .tab { height: 44px; min-width: 124px; } .android .tab > button:first-child { font-size: 13px; }
 .android .tab-close { width: 36px; height: 36px; } .android .tab-close svg { width: 16px; height: 16px; }
 .android .outline-link { padding-block: 12px; font-size: 14px; }
+.android .remark { font-size: 14px; } .android .remark-head strong { font-size: 13px; } .android .remark-head time { font-size: 11.5px; } .android .review-option { min-height: 44px; font-size: 13.5px; }
+.android .review-pane .icon-button { width: 44px; height: 44px; }
 .android .pill-tabs { flex-wrap: wrap; } .android .pill-tabs button { min-height: 42px; font-size: 13px; }
 .android .docx-toolbar__menu-item { min-height: 44px; } .android .docx-toolbar__button { min-width: 36px; min-height: 40px; }
 .android :is(.dialog, .search-panel, .assistant) :is(.primary-button, .secondary-button, .text-button) { min-height: 44px; font-size: 13.5px; }
@@ -326,6 +344,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
   /* The panels lie over the document, which would be too narrow beside them. */
   .workspace { position: relative; }
   .assistant { position: absolute; z-index: 70; inset: 0; border-left: 0; }
+  .review-pane { position: absolute; z-index: 65; inset: 0; border-left: 0; }
   .left-pane { position: absolute; z-index: 65; inset: 0 auto 0 0; width: min(320px, 86%); box-shadow: 0 12px 40px var(--al-shadow); }
   .search-panel { top: 6px; right: 6px; width: calc(100% - 12px); }
   .dialog-body { padding: 18px; }

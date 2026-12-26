@@ -17,7 +17,8 @@
 
 ## Features
 
-- Real pages as in Word: headers, footers, footnotes, tables, pictures and page numbers
+- Real pages as in Word: headers, footers, footnotes, tables, pictures, charts and page numbers
+- Comments and tracked changes beside the page; a click leads to their place, and deleted text can be shown or hidden
 - Opens ready to edit. A **View** mode for reading, which can also be the default
 - Several documents in tabs, headings pane, find, zoom, page setup, printing and PDF export
 - Saves into the same DOCX file, and keeps ODT files as ODT if you want
@@ -45,7 +46,7 @@ Download the package from [Releases](https://github.com/alorak/alwrite/releases)
 | **ODT** | Yes | As DOCX (recommended) or ODT; alwrite asks the first time |
 | **DOC** (Word 97–2003) | Yes | As a new DOCX; the old file is never changed |
 
-DOC and ODT files are converted when they open. Text, styles, lists, tables, pictures, notes, headers and page layout are carried over. Drawn shapes, comments and the history of tracked changes are not, and equations become text; alwrite says so when a document has them. Word 6/95 files open as plain text.
+DOC and ODT files are converted when they open. Text, styles, lists, tables, pictures, notes, headers and page layout are carried over. Drawn shapes, comments and the history of tracked changes are not, and equations become text; alwrite says so when a document has them. In DOCX files, comments, changes and charts can be seen but not yet edited, and what you type is not tracked. Word 6/95 files open as plain text.
 
 Documents locked with a password open with it and are saved with the same password. A damaged file opens with what can be recovered from it, and saving that creates a new file.
 

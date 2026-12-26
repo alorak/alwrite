@@ -7,7 +7,7 @@ import { changeSettings, getSettings, isCompact } from "./settings";
 import { createStore } from "./store";
 
 export type Panel = "settings" | "about" | null;
-const store = createStore<{ panel: Panel; search: boolean; assistant: boolean }>({ panel: null, search: false, assistant: false });
+const store = createStore<{ panel: Panel; search: boolean; assistant: boolean; /** On phones, where the list covers the page. */ review: boolean }>({ panel: null, search: false, assistant: false, review: false });
 export const useUi = store.use;
 export const setUi = store.set;
 export const getUi = store.get;
@@ -52,9 +52,10 @@ export function goBack() {
     target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
     return;
   }
-  const { search, assistant } = store.get();
+  const { search, assistant, review } = store.get();
   if (search) store.set({ search: false });
   else if (assistant) store.set({ assistant: false });
+  else if (isCompact() && review && document.querySelector(".review-pane")) store.set({ review: false });
   else if (isCompact() && getSettings().outline && activeDoc()) changeSettings({ outline: false });
   else void platform.leave();
 }
