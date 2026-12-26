@@ -112,7 +112,8 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup }: { do
 export function Tabs() {
   const { docs, active } = useDocuments();
   const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => strip.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [active, docs.length]);
+  // The braces matter: newer browsers return a promise here, which React would call as the cleanup.
+  useEffect(() => { void strip.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active, docs.length]);
   if (docs.length < 2) return null;
   return (
     <div ref={strip} className="tabs" role="tablist">
