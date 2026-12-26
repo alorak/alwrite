@@ -48,21 +48,23 @@ function QuestionDialog({ question }: { question: Question }) {
   );
 }
 
-function PasswordDialog({ question }: { question: Question }) {
-  const [password, setPassword] = useState("");
+function FieldDialog({ question }: { question: Question }) {
+  const [value, setValue] = useState("");
   const [shown, setShown] = useState(false);
+  const secret = question.field === "password";
+  const answer = secret ? value : value.trim();
   return (
     <Dialog eyebrow={question.eyebrow} title={question.title} onClose={() => question.answer(null)} className="ask-dialog">
-      <form onSubmit={(event) => { event.preventDefault(); if (password) question.answer(password); }}>
+      <form onSubmit={(event) => { event.preventDefault(); if (answer) question.answer(answer); }}>
         <p>{question.text}</p>
         <div className="setting password-field">
-          <label htmlFor="document-password">{t("password")}</label>
-          <input id="document-password" type={shown ? "text" : "password"} value={password} autoFocus ref={(input) => input?.setAttribute("autofocus", "")} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(event) => setPassword(event.target.value)} />
-          <label className="check"><input type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} />{t("showPassword")}</label>
+          <label htmlFor="dialog-field">{t(secret ? "password" : "author")}</label>
+          <input id="dialog-field" type={shown || !secret ? "text" : "password"} value={value} maxLength={secret ? undefined : 100} autoFocus ref={(input) => input?.setAttribute("autofocus", "")} autoComplete="off" autoCapitalize={secret ? "off" : "words"} autoCorrect="off" spellCheck={false} onChange={(event) => setValue(event.target.value)} />
+          {secret && <label className="check"><input type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} />{t("showPassword")}</label>}
         </div>
         <div className="dialog-actions">
           <button type="button" className="text-button" onClick={() => question.answer(null)}>{t("cancel")}</button>
-          <button type="submit" className="primary-button" disabled={!password}>{question.choices[0]!.label}</button>
+          <button type="submit" className="primary-button" disabled={!answer}>{question.choices[0]!.label}</button>
         </div>
       </form>
     </Dialog>
@@ -73,7 +75,7 @@ export function Dialogs() {
   const { questions, toast } = useDialogs();
   return (
     <>
-      {questions[0] && (questions[0].password ? <PasswordDialog key={questions[0].text + questions.length} question={questions[0]} />
+      {questions[0] && (questions[0].field ? <FieldDialog key={questions[0].text + questions.length} question={questions[0]} />
         : <QuestionDialog key={questions[0].title + questions.length} question={questions[0]} />)}
       <div className="toast-region" role="status">{toast && <div key={toast.id} className="toast">{toast.text}</div>}</div>
     </>

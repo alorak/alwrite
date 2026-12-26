@@ -11,10 +11,12 @@ export interface Settings {
   review: boolean;
   /** Deleted and inserted text is marked, instead of showing the outcome alone. */
   changes: boolean;
+  /** Stands next to comments and tracked changes; empty until it is needed. */
+  author: string;
 }
 
 const KEY = "settings";
-const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false, review: true, changes: true };
+const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false, review: true, changes: true, author: "" };
 const listeners = new Set<() => void>();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 

@@ -8,6 +8,8 @@ import { createPortal } from "react-dom";
 import { packagedFonts } from "@docx-editor.dev/fonts";
 import { DocxEditor, useFonts } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
+import { mirrorsForPaper, setTheme } from "../effects";
+import { showLineNumbers } from "../line-numbers";
 import { breaksIn } from "../page-breaks";
 import { displayMode, MODULES } from "../review";
 
@@ -43,6 +45,7 @@ function copyPage(page: HTMLElement): HTMLElement {
   copy.querySelectorAll(".docx-hf-edit-hint").forEach((hint) => hint.remove());
   copy.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
   copy.querySelectorAll("[contenteditable]").forEach((element) => element.removeAttribute("contenteditable"));
+  mirrorsForPaper(copy);
   for (const text of breaksIn(copy)) text.data = text.data.replaceAll("\f", "");
   Object.assign(copy.style, { position: "relative", inset: "auto", top: "0", left: "0", margin: "0", transform: "none" });
   return copy;
@@ -111,7 +114,9 @@ export function PrintView({ bytes, changes, output: send, onDone }: { bytes: Uin
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const start = async (editor: unknown) => {
+    const hide = showLineNumbers(host.current!, editor as DocxEditorInstance);
     try {
+      setTheme(output.current!, editor as DocxEditorInstance);
       const size = await collect(host.current!, editor as DocxEditorInstance, output.current!);
       if (!alive.current) return;
       await wait(50);
@@ -122,7 +127,7 @@ export function PrintView({ bytes, changes, output: send, onDone }: { bytes: Uin
     } catch (error) {
       console.error(error);
       if (alive.current) onDone(error instanceof Error ? error.message : String(error));
-    }
+    } finally { hide(); }
   };
   return createPortal(
     <>

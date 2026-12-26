@@ -35,6 +35,51 @@ const PATCHES = [{
     ["!cA(e,o)&&Bo(e,Me(o))", "!cA(e,o)&&alwriteContentsAt(e,o)"],
     ["function gh(e,t){for(let n of [t.head,t.anchor])if(Bo(e,Me(n))){let r=Ho(e,n);if(r)return r}}", "function gh(e,t){for(let n of [t.head,t.anchor]){let r=alwriteContentsAt(e,n);if(r)return r}}"],
   ],
+}, {
+  // Comments and tracked changes carry the local time in Word, although a Z stands behind it.
+  // The engine wrote universal time, which Word shows as it is, hours off.
+  name: "local time of comments",
+  marker: "alwriteLocalTime",
+  edits: [
+    ["()=>`${new Date().toISOString().slice(0,19)}Z`", "function alwriteLocalTime(){let e=new Date();return`${new Date(e-e.getTimezoneOffset()*6e4).toISOString().slice(0,19)}Z`}"],
+  ],
+}, {
+  // The engine reads outlined, shadowed, embossed and engraved letters and the effects of
+  // Word 2010, but draws only plain outlines. What they look like is worked out in
+  // src/effects.ts, which hangs itself in here: once for reading and once for drawing.
+  name: "reading text effects",
+  marker: "alwriteEffects",
+  edits: [
+    ['for(let n of e.children){if(n.kind==="textValue")continue;if(n.localName==="ligatures")', 'for(let n of e.children){if(n.kind==="textValue")continue;let w=globalThis.alwriteEffects?.read(n);w&&t.push(w);if(n.localName==="ligatures")'],
+    ['case "vanish":n.hidden=eo(m);break;}', 'case "vanish":n.hidden=eo(m);break;case "outline":case "shadow":case "emboss":case "imprint":(n.effects??={})[m.localName]=eo(m);break;default:m.localName.startsWith("alwrite:")&&((n.effects??={})[m.localName.slice(8)]=m.attributes.value)}'],
+    ["&&e.textEffectExtent?.belowPt===t.textEffectExtent?.belowPt&&", "&&e.textEffectExtent?.belowPt===t.textEffectExtent?.belowPt&&(e.effects===t.effects||JSON.stringify(e.effects)===JSON.stringify(t.effects))&&"],
+  ],
+}, {
+  name: "drawing text effects",
+  marker: "alwriteEffects?.draw",
+  edits: [
+    ['e.horizontalScalePercent!==100&&(o.transformOrigin="left",o.transform=`scaleX(${e.horizontalScalePercent/100})`);}', 'e.horizontalScalePercent!==100&&(o.transformOrigin="left",o.transform=`scaleX(${e.horizontalScalePercent/100})`);e.effects&&globalThis.alwriteEffects?.draw(o,e,n);}'],
+  ],
+}, {
+  // Lets the commands of the engine write the classic effects, and the line numbers of a section:
+  // `lineNumbers` holds the attributes of w:lnNumType, or null to take them away.
+  name: "writing text effects and line numbers",
+  marker: "alwriteLineNumbers",
+  edits: [
+    ['dstrike","highlight","vertAlign","position","caps","smallCaps","spacing","w","kern"]', 'dstrike","highlight","vertAlign","position","caps","smallCaps","spacing","w","kern","outline","shadow","emboss","imprint"]'],
+    ["&&!cC(t)||!W7(t)", "&&!cC(t)&&t.lineNumbers===void 0||!W7(t)"],
+    ["if(!o&&!i&&t.breakType===void 0&&s.every", "if(!o&&!i&&t.breakType===void 0&&t.lineNumbers===void 0&&s.every"],
+    ['c=z7(c,t,o,u=>zE(u,"pgNumType"))', 'c=alwriteLineNumbers(z7(c,t,o,u=>zE(u,"pgNumType")),t.lineNumbers,o)'],
+    ["function jMe(e,t,n,r,o){", 'function alwriteLineNumbers(e,t,n){if(t===void 0)return e;let r=e.filter(o=>o.localName!=="lnNumType");if(t)r.splice(zE(r,"lnNumType"),0,io(n(),"lnNumType",Object.entries(t).map(([o,i])=>Qt(o,String(i))),[]));return r}function jMe(e,t,n,r,o){'],
+  ],
+}, {
+  // Clearing the formatting takes the effects of Word 2010 along, as in Word.
+  name: "clearing text effects",
+  marker: "alwriteClear",
+  edits: [
+    ['!n.authorable.has(l.localName)){if(l.kind!=="textValue"&&l.namespaceUri===b&&n.additive', '!n.authorable.has(l.localName)){if(alwriteClear(l,t,n))continue;if(l.kind!=="textValue"&&l.namespaceUri===b&&n.additive'],
+    ["function O0e(e,t){", 'function alwriteClear(e,t,n){return !t.length&&n===wN&&e.namespaceUri==="http://schemas.microsoft.com/office/word/2010/wordml"}function O0e(e,t){'],
+  ],
 }];
 
 const count = (text, part) => text.split(part).length - 1;

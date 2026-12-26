@@ -3,7 +3,7 @@
 
 import { blankDocumentBytes, type DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { ask, toast } from "./dialogs";
-import { docxToOdt, encryptOdt, encryptOffice, FormatError, openDocument, rebuildDocx, restoreDocx, unprotect, type Format, type Loss, type Opened, type Secret, type Undo } from "./formats";
+import { docxToOdt, encryptOdt, encryptOffice, FormatError, openDocument, rebuildDocx, restoreDocx, trackChanges, unprotect, type Format, type Loss, type Opened, type Secret, type Undo } from "./formats";
 import { t, type TextKey } from "./i18n";
 import * as platform from "./platform";
 import { getSettings } from "./settings";
@@ -20,8 +20,9 @@ export interface Doc {
   bytes: Uint8Array;
   /** What the editor needed changed in the file; saving puts it back. */
   undo: Undo | null;
-  /** The author wants changes marked, which the editor cannot do. */
-  readonly tracked: boolean;
+  /** What the file says about marking changes, and what counts now. */
+  tracked: boolean;
+  tracking: boolean;
   losses: Loss[];
   /** The password that opened it. Files and drafts are written with it again. */
   readonly secret: Secret | null;
@@ -65,7 +66,7 @@ const reason = (error: unknown) => (error instanceof FormatError ? t(ERRORS[erro
 function add(doc: Pick<Doc, "name" | "file" | "format" | "bytes"> & Partial<Doc>) {
   const { docs } = store.get();
   const entry: Doc = {
-    key: crypto.randomUUID(), undo: null, tracked: false, losses: [], secret: null, repaired: false, lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
+    key: crypto.randomUUID(), undo: null, tracked: false, tracking: doc.tracked ?? false, losses: [], secret: null, repaired: false, lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
   };
   // An untouched new document gives way to the first real one.
   const kept = docs.filter((other) => other.file !== null || other.dirty || other.changes > 0 || entry.file === null);
@@ -87,7 +88,7 @@ async function unlock(name: string, bytes: Uint8Array): Promise<Opened | null> {
   for (;;) {
     try { return openDocument(bytes, password); } catch (error) {
       if (!(error instanceof FormatError) || (error.code !== "password" && error.code !== "wrong-password")) throw error;
-      const answer = await ask({ title: t("passwordTitle"), text: t(error.code === "password" ? "passwordText" : "passwordWrong", name), password: true, choices: [{ id: "open", label: t("openFile") }] });
+      const answer = await ask({ title: t("passwordTitle"), text: t(error.code === "password" ? "passwordText" : "passwordWrong", name), field: "password", choices: [{ id: "open", label: t("openFile") }] });
       if (answer === null) return null;
       password = answer;
       await painted();
@@ -142,10 +143,11 @@ export async function editorDocx(key: string): Promise<Uint8Array> {
 }
 
 /** The document as DOCX for everyone else. */
-async function currentDocx(key: string): Promise<Uint8Array> {
+export async function currentDocx(key: string): Promise<Uint8Array> {
   const docx = await editorDocx(key);
-  const undo = get(key)?.undo;
-  return undo ? restoreDocx(docx, undo) : docx;
+  const { undo, tracked, tracking } = get(key)!;
+  const restored = undo ? restoreDocx(docx, undo) : docx;
+  return tracking === tracked ? restored : trackChanges(restored, tracking);
 }
 
 /** With its password again, if it had one. */
@@ -158,7 +160,7 @@ export async function rebuild(key: string) {
   try {
     await painted();
     const { docx, losses } = rebuildDocx(doc.bytes);
-    update(key, { bytes: docx, undo: null, losses, repaired: true });
+    update(key, { bytes: docx, undo: null, tracked: false, losses, repaired: true });
   } catch (error) {
     console.error(error);
   }
@@ -167,8 +169,8 @@ export async function rebuild(key: string) {
 /** Opens the document again without its protection. Only for protection that has no password. */
 export async function stopProtection(key: string) {
   try {
-    const { docx, undo } = openDocument(unprotect(await currentDocx(key)));
-    update(key, { bytes: docx, undo });
+    const { docx, undo, tracked } = openDocument(unprotect(await currentDocx(key)));
+    update(key, { bytes: docx, undo, tracked, tracking: tracked });
     changed(key);
   } catch (error) {
     console.error(error);

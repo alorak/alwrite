@@ -2,13 +2,15 @@
 
 import { imageExtension } from "./bytes";
 import {
-  A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type DocModel, type Float,
-  type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Section, type Style, type Table,
+  A4, FormatError, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
+  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Section,
+  type Style, type Table, type Tracked, type LineNumbers, AUTO_DISTANCE,
 } from "./model";
 import { child, descendants, elements, isElement, parseXml, textOf, type XmlElement } from "./xml";
 
 type Attrs = Record<string, string>;
 interface OdtStyle { name: string; family: string; parent?: string; automatic: boolean; element: XmlElement; props: Record<string, Attrs> }
+interface Change { inserted?: Revision; deleted?: Revision; content?: XmlElement }
 interface ListState { style: string; id: number; level: number; pending: boolean }
 
 const UNITS: Record<string, number> = { in: 1440, cm: 1440 / 2.54, mm: 144 / 2.54, pt: 20, pc: 240, px: 15, "": 15 };
@@ -83,6 +85,10 @@ class OdtReader {
           } else if (element.name === "text:list-style") {
             if (automatic) lists.set(name, element);
             else { this.listStyles.set(name, element); this.pageListStyles.set(name, element); }
+          } else if (element.name === "text:linenumbering-configuration") {
+            const { attrs } = element;
+            const distance = length(attrs["text:offset"]);
+            if (attrs["text:number-lines"] !== "false") this.lines = { every: Math.max(1, Number(attrs["text:increment"]) || 1), first: 1, distance: distance === AUTO_DISTANCE ? undefined : distance, restart: attrs["text:restart-on-page"] === "true" ? "newPage" : "continuous" };
           } else if (element.name === "text:outline-style") {
             this.outline = element;
           } else if (element.name === "style:page-layout") {
@@ -99,9 +105,12 @@ class OdtReader {
   read(): DocModel {
     const body = child(child(this.content, "office:body"), "office:text");
     if (!body) throw new FormatError("unknown", "not a text document");
+    for (const end of descendants(body, "office:annotation-end")) this.commentEnds.add(end.attrs["office:name"] ?? "");
     this.startSection(this.masters.has("Standard") ? "Standard" : this.masters.keys().next().value);
     this.blocks(body, { lists: [], top: true }, (block) => this.sections[this.sections.length - 1]!.blocks.push(block));
     for (const section of this.sections) if (!section.blocks.length) section.blocks.push({ type: "paragraph", props: {}, children: [] });
+    if (this.lines) for (const section of this.sections) this.numberLines(section, this.lines);
+    for (const [comment, parent] of this.replies) comment.parent = this.commentNames.get(parent);
     const meta = this.files["meta.xml"] ? child(parseXml(this.files["meta.xml"]), "office:meta") : undefined;
     const field = (name: string) => { const found = child(meta, name); return found ? textOf(found) : undefined; };
     const text = this.defaults.paragraph?.text ?? {};
@@ -109,8 +118,104 @@ class OdtReader {
       title: field("dc:title"), author: field("meta:initial-creator") ?? field("dc:creator"),
       language: text["fo:language"] && text["fo:country"] && text["fo:country"] !== "none" ? `${text["fo:language"]}-${text["fo:country"]}` : undefined,
       defaults: { font: "Liberation Serif", size: 24, ...this.charProps(text) },
-      styles: this.exportStyles(), lists: this.lists, fontFamilies: this.families, sections: this.sections, losses: this.losses,
+      styles: this.exportStyles(), lists: this.lists, fontFamilies: this.families, sections: this.sections, comments: this.comments, tracking: this.tracking, losses: this.losses,
     };
+  }
+
+  /** One setting for the whole document; its sections differ in paragraphs that are left out or start again. */
+  private numberLines(section: Section, lines: LineNumbers) {
+    const paragraphs = section.blocks.filter((block) => block.type === "paragraph");
+    const first = paragraphs.find((one) => !one.props.unnumbered)?.props.countFrom;
+    if (paragraphs.length && paragraphs.every((one) => one.props.unnumbered)) for (const one of paragraphs) delete one.props.unnumbered;
+    else section.lineNumbers = { ...lines, ...(first ? { first, restart: lines.restart === "newPage" ? lines.restart : "newSection" } : {}) };
+    for (const one of paragraphs) delete one.props.countFrom;
+  }
+
+  // ---- Comments and changes --------------------------------------------------
+
+  private lines: LineNumbers | undefined;
+  private readonly comments: Comment[] = [];
+  private readonly commentNames = new Map<string, number>();
+  private readonly commentEnds = new Set<string>();
+  /** Replies may come before what they reply to. */
+  private readonly replies: [Comment, string][] = [];
+  private readonly changes = new Map<string, Change>();
+  private tracking = false;
+  /** The change that the text being read is in. */
+  private change: Tracked = {};
+  /** Where a deleted end of a paragraph, or a deleted table, cuts the text of the one that is left. */
+  private readonly cuts = new WeakMap<Inline, Block>();
+
+  private readChanges(element: XmlElement) {
+    // Without the attribute changes are tracked; only a document that has some says so, though.
+    if (this.styles === this.contentStyles) this.tracking = element.attrs["text:track-changes"] !== "false";
+    for (const region of elements(element, "text:changed-region")) {
+      const change: Change = {};
+      const about = (kind: XmlElement | undefined): Revision | undefined => {
+        const info = child(kind, "office:change-info");
+        return kind && { author: textOf(child(info, "dc:creator") ?? ""), date: localTime(textOf(child(info, "dc:date") ?? "")) };
+      };
+      const deletion = child(region, "text:deletion");
+      change.inserted = about(child(region, "text:insertion"));
+      change.deleted = about(deletion);
+      change.content = deletion;
+      this.changes.set(region.attrs["xml:id"] ?? region.attrs["text:id"] ?? "", change);
+    }
+  }
+
+  private changeOf(mark: XmlElement): Change | undefined {
+    return this.changes.get(mark.attrs["text:change-id"] ?? "");
+  }
+
+  /** Reads something with other changes than the text around it; what starts inside ends there, too. */
+  private within<T>(change: Tracked, read: () => T): T {
+    const [outer, space] = [this.change, this.endsWithSpace];
+    this.change = change;
+    try { return read(); } finally { this.change = outer; this.endsWithSpace = space; }
+  }
+
+  /** Deleted text stands apart from the rest, with the paragraphs it was in. */
+  private deleted(mark: XmlElement): Block[] {
+    const change = this.changeOf(mark);
+    if (!change?.deleted || !change.content || this.change.deleted) return [];
+    const blocks: Block[] = [];
+    this.within({ inserted: change.inserted ?? this.change.inserted, deleted: change.deleted }, () => {
+      this.blocks(change.content!, { lists: [], top: false }, (block) => blocks.push(block));
+    });
+    return blocks;
+  }
+
+  private startOrEnd(mark: XmlElement) {
+    const { inserted } = this.changeOf(mark) ?? {};
+    if (mark.name === "text:change-start") { if (inserted) this.change = { ...this.change, inserted }; }
+    else if (inserted && this.change.inserted === inserted) this.change = { ...this.change, inserted: undefined };
+  }
+
+  private comment(element: XmlElement, out: Inline[]) {
+    // Headers cannot have comments in Word.
+    if (this.styles === this.pageStyles) { this.losses.add("comments"); return; }
+    if (element.name === "office:annotation-end") {
+      const id = this.commentNames.get(element.attrs["office:name"] ?? "");
+      if (id !== undefined) out.push({ type: "comment", id, at: "end" });
+      return;
+    }
+    const field = (name: string) => elements(element).find((item) => item.name.endsWith(name));
+    // Newer additions have changing prefixes.
+    const attribute = (name: string) => Object.entries(element.attrs).find(([key]) => key.endsWith(`:${name}`))?.[1];
+    const blocks: Block[] = [];
+    this.within({}, () => this.blocks(element, { lists: [], top: false }, (block) => blocks.push(block)));
+    const comment: Comment = {
+      id: this.comments.length, author: textOf(field("dc:creator") ?? ""), initials: textOf(field("-initials") ?? "") || undefined,
+      date: localTime(textOf(field("dc:date") ?? "")),
+      resolved: attribute("resolved") === "true" || undefined, blocks,
+    };
+    this.comments.push(comment);
+    const parent = attribute("parent-name");
+    if (parent) this.replies.push([comment, parent]);
+    out.push({ type: "comment", id: comment.id, at: "start" });
+    const name = element.attrs["office:name"] ?? "";
+    if (name) this.commentNames.set(name, comment.id);
+    if (!this.commentEnds.has(name)) out.push({ type: "comment", id: comment.id, at: "end" });
   }
 
   // ---- Styles --------------------------------------------------------------
@@ -201,6 +306,10 @@ class OdtReader {
     }
     if (attrs["fo:text-transform"]) props.caps = attrs["fo:text-transform"] === "uppercase";
     if (attrs["fo:font-variant"]) props.smallCaps = attrs["fo:font-variant"] === "small-caps";
+    if (attrs["style:text-outline"]) props.outline = attrs["style:text-outline"] === "true";
+    if (attrs["fo:text-shadow"]) props.shadow = attrs["fo:text-shadow"] !== "none";
+    const relief = attrs["style:font-relief"];
+    if (relief) { props.emboss = relief === "embossed"; props.imprint = relief === "engraved"; }
     if (attrs["text:display"]) props.hidden = attrs["text:display"] === "none";
     return props;
   }
@@ -234,6 +343,10 @@ class OdtReader {
     if (attrs["fo:keep-together"]) props.keepLines = attrs["fo:keep-together"] === "always";
     if (attrs["fo:break-before"]) props.pageBreakBefore = attrs["fo:break-before"] === "page";
     if (attrs["style:contextual-spacing"]) props.contextualSpacing = attrs["style:contextual-spacing"] === "true";
+    if (this.lines) {
+      if (attrs["text:number-lines"]) props.unnumbered = attrs["text:number-lines"] === "false";
+      if (Number(attrs["text:line-number"]) > 0 && !props.unnumbered) props.countFrom = Number(attrs["text:line-number"]);
+    }
     if (hex(attrs["fo:background-color"])) props.background = hex(attrs["fo:background-color"]);
     const edges = borders(attrs);
     if (edges) props.borders = edges;
@@ -327,7 +440,15 @@ class OdtReader {
         case "text:numbered-paragraph":
           this.blocks(element, context, add);
           break;
-        case "text:tracked-changes": this.losses.add("changes"); break;
+        case "text:tracked-changes": this.readChanges(element); break;
+        case "text:change-start": case "text:change-end": this.startOrEnd(element); break;
+        case "text:change": {
+          const blocks = this.deleted(element);
+          const last = blocks[blocks.length - 1];
+          if (last?.type === "paragraph" && !last.children.length) blocks.pop();
+          for (const block of blocks) add(block.type === "paragraph" ? { ...block, deleted: this.changeOf(element)!.deleted } : block);
+          break;
+        }
         case "draw:frame": case "draw:custom-shape": case "draw:g": {
           const inlines = this.drawing(element);
           if (inlines.length) add({ type: "paragraph", props: {}, children: inlines });
@@ -443,6 +564,17 @@ class OdtReader {
     if (element.name === "text:h" && !/^Heading/.test(style ?? "")) para.outline = Math.min(9, Number(element.attrs["text:outline-level"] ?? 1)) - 1;
     this.inlines(element, base, undefined, block.children, true);
     if (Object.keys(base).length) block.mark = base;
+    if (this.change.inserted) block.inserted = this.change.inserted;
+    let from = 0;
+    block.children.forEach((item, i) => {
+      const cut = this.cuts.get(item);
+      if (!cut) return;
+      const before = block.children.slice(from, i);
+      from = i + 1;
+      if (cut.type === "paragraph") add({ ...cut, children: before });
+      else { if (before.length) add({ ...block, children: before }); add(cut); }
+    });
+    block.children = block.children.slice(from);
     add(block);
     if (props.paragraph?.["fo:break-after"] === "page") add({ type: "paragraph", props: {}, children: [{ type: "break", kind: "page" }] });
   }
@@ -458,13 +590,14 @@ class OdtReader {
     const text = (value: string) => {
       const last = out[out.length - 1];
       let clean = value.replace(/[ \t\r\n]+/g, " ");
-      if (clean.startsWith(" ") && ((first && !out.length) || this.endsWithSpace)) clean = clean.slice(1);
+      if (clean.startsWith(" ") && this.endsWithSpace) clean = clean.slice(1);
       if (!clean) return;
       this.endsWithSpace = clean.endsWith(" ");
-      if (last?.type === "text" && last.props === props && last.style === style) last.text += clean;
-      else out.push({ type: "text", text: clean, props, style });
+      if (last?.type === "text" && last.props === props && last.style === style && this.same(last)) last.text += clean;
+      else add({ type: "text", text: clean, props, style });
     };
-    if (first) this.endsWithSpace = false;
+    const add = (item: Inline) => { out.push({ ...this.change, ...item }); };
+    if (first) this.endsWithSpace = true;
     for (const node of parent.children) {
       if (!isElement(node)) { text(node); continue; }
       switch (node.name) {
@@ -477,13 +610,13 @@ class OdtReader {
         case "text:s": {
           const spaces = "\u0020".repeat(Math.min(1000, Number(node.attrs["text:c"] ?? 1)));
           const last = out[out.length - 1];
-          if (last?.type === "text" && last.props === props) last.text += spaces;
-          else out.push({ type: "text", text: spaces, props, style });
+          if (last?.type === "text" && last.props === props && last.style === style && this.same(last)) last.text += spaces;
+          else add({ type: "text", text: spaces, props, style });
           this.endsWithSpace = false;
           break;
         }
-        case "text:tab": out.push({ type: "tab", props }); this.endsWithSpace = false; break;
-        case "text:line-break": out.push({ type: "break", kind: "line" }); this.endsWithSpace = false; break;
+        case "text:tab": add({ type: "tab", props }); this.endsWithSpace = false; break;
+        case "text:line-break": add({ type: "break", kind: "line" }); this.endsWithSpace = false; break;
         case "text:a": {
           const children: Inline[] = [];
           const visited = this.find("text", node.attrs["text:style-name"] ?? "Internet_20_link");
@@ -493,23 +626,35 @@ class OdtReader {
           else out.push(...children);
           break;
         }
-        case "text:page-number": out.push({ type: "field", kind: "PAGE", text: textOf(node), props }); break;
-        case "text:page-count": out.push({ type: "field", kind: "NUMPAGES", text: textOf(node), props }); break;
+        case "text:page-number": add({ type: "field", kind: "PAGE", text: textOf(node), props }); this.endsWithSpace = false; break;
+        case "text:page-count": add({ type: "field", kind: "NUMPAGES", text: textOf(node), props }); this.endsWithSpace = false; break;
         case "text:note": {
           const blocks: Block[] = [];
           const body = child(node, "text:note-body");
-          if (body) this.blocks(body, { lists: [], top: false }, (block) => blocks.push(block));
-          out.push({ type: "note", kind: node.attrs["text:note-class"] === "endnote" ? "endnote" : "footnote", blocks });
+          if (body) this.within({}, () => this.blocks(body, { lists: [], top: false }, (block) => blocks.push(block)));
+          add({ type: "note", kind: node.attrs["text:note-class"] === "endnote" ? "endnote" : "footnote", blocks });
           this.endsWithSpace = false;
           break;
         }
-        case "office:annotation": this.losses.add("comments"); break;
-        case "office:annotation-end": case "text:soft-page-break": case "text:bookmark": case "text:bookmark-start": case "text:bookmark-end":
-        case "text:change": case "text:change-start": case "text:change-end": case "text:reference-mark-start": case "text:reference-mark-end":
+        case "office:annotation": case "office:annotation-end": this.comment(node, out); break;
+        case "text:change-start": case "text:change-end": this.startOrEnd(node); break;
+        case "text:change": {
+          const blocks = this.deleted(node);
+          blocks.forEach((block, i) => {
+            if (block.type === "paragraph") out.push(...block.children);
+            if (block.type === "paragraph" && i === blocks.length - 1) return;
+            const cut: Inline = { type: "break", kind: "line", deleted: this.changeOf(node)!.deleted };
+            out.push(cut);
+            this.cuts.set(cut, block.type === "paragraph" ? { ...block, deleted: cut.deleted } : block);
+          });
+          break;
+        }
+        case "text:soft-page-break": case "text:bookmark": case "text:bookmark-start": case "text:bookmark-end":
+        case "text:reference-mark-start": case "text:reference-mark-end":
           break;
         case "text:ruby": { const base = child(node, "text:ruby-base"); if (base) this.inlines(base, props, style, out); break; }
         case "draw:a": case "draw:frame": case "draw:custom-shape": case "draw:g": case "draw:line": case "draw:rect":
-          out.push(...this.drawing(node)); this.endsWithSpace = false; break;
+          this.drawing(node).forEach(add); this.endsWithSpace = false; break;
         // Everything else, such as dates and cross references, shows its last text.
         default: this.inlines(node, props, style, out);
       }
@@ -517,6 +662,10 @@ class OdtReader {
   }
 
   private endsWithSpace = false;
+
+  private same(item: Tracked): boolean {
+    return item.inserted === this.change.inserted && item.deleted === this.change.deleted;
+  }
 
   // ---- Pictures and text boxes ---------------------------------------------
 
@@ -534,7 +683,7 @@ class OdtReader {
     const float = element.attrs["text:anchor-type"] === "as-char" ? undefined : this.float(element.attrs, attrs, width);
     if (box) {
       const blocks: Block[] = [];
-      this.blocks(box, { lists: [], top: false }, (block) => blocks.push(block));
+      this.within({}, () => this.blocks(box, { lists: [], top: false }, (block) => blocks.push(block)));
       const frame = borders(attrs)?.top;
       return [{ type: "textbox", width, height, blocks, float, background: hex(attrs["fo:background-color"]), border: frame && frame.style !== "none" ? frame.color.replace("auto", "000000") : undefined }];
     }

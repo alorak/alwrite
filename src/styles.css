@@ -187,16 +187,24 @@ button:disabled { opacity: .5; }
 
 .review-button { position: relative; } .review-button b { position: absolute; top: 1px; right: 0; min-width: 15px; padding: 0 3px; border-radius: 8px; background: var(--al-accent); color: #fff; font-size: 9.5px; line-height: 15px; text-align: center; }
 .review-pane { flex: 0 0 300px; min-width: 0; display: flex; flex-direction: column; background: var(--al-surface); border-left: 1px solid var(--al-border); }
-.review-head { flex: none; display: flex; align-items: center; padding: 8px 8px 4px 14px; color: var(--al-text-2); font-size: 12px; } .review-head strong { flex: 1; }
+.review-head { flex: none; display: flex; align-items: center; padding: 8px 8px 4px 14px; color: var(--al-text-2); font-size: 12px; } .review-head strong { flex: 1; } .review-head .icon-button { width: 30px; height: 30px; }
 .review-option { flex: none; display: flex; align-items: center; gap: 7px; padding: 2px 14px 10px; color: var(--al-muted); font-size: 12px; }
 .review-list { flex: 1; min-height: 0; padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .remark { flex: none; display: block; padding: 10px 12px; border: 1px solid var(--al-border); border-radius: 10px; background: var(--al-surface-2); color: var(--al-text); font-size: 12.5px; line-height: 1.5; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 84px; }
-.remark:not(:disabled):hover { border-color: var(--al-accent-border); } .remark.active { border-color: var(--al-accent-border); background: var(--al-accent-soft); } .remark:disabled { cursor: default; }
+.remark { cursor: pointer; } .remark[aria-disabled] { cursor: default; } .remark:not([aria-disabled]):hover { border-color: var(--al-accent-border); } .remark.active { border-color: var(--al-accent-border); background: var(--al-accent-soft); }
 .remark-head { display: flex; align-items: center; gap: 7px; } .remark-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .remark-face { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--al-accent); color: #fff; font-size: 9px; font-weight: 750; line-height: 22px; text-align: center; }
 .remark-head time { flex: none; margin-left: auto; color: var(--al-faint); font-size: 10.5px; }
 .remark p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
 .remark-kind { color: var(--al-muted); font-weight: 650; } .remark del { color: var(--al-faint); } .remark ins { text-decoration: none; }
+.remark-actions { display: flex; align-items: center; gap: 2px; margin: 8px -5px -4px; }
+@media (hover: hover) { .remark:not(.active, :hover, :focus-within) .remark-actions, .remark-reply:not(:hover, :focus-within) .remark-tools { display: none; } }
+.remark-action { min-width: 26px; height: 26px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 6px; background: none; color: var(--al-muted); font-size: 11.5px; font-weight: 650; }
+.remark-action:hover { background: var(--al-surface-3); color: var(--al-accent-text); } .remark-action svg { width: 14px; height: 14px; } .remark-tools { display: inline-flex; flex: none; } .remark-tools .remark-action { min-width: 22px; height: 22px; }
+.review-new { flex: none; padding: 0 14px 10px; display: flex; align-items: center; gap: 9px; } .review-new small { color: var(--al-faint); font-size: 11.5px; } .review-new .remark-composer { flex: 1; margin: 0; }
+.remark-composer { margin-top: 9px; cursor: auto; } .remark-composer textarea { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--al-border-strong); border-radius: 8px; resize: vertical; background: var(--al-surface); color: var(--al-text); font-size: 12.5px; line-height: 1.5; user-select: text; }
+.remark-composer > div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; } .primary-button.small { height: 30px; padding: 0 12px; font-size: 12px; }
+.docx-editor .chart-pane { flex: 0 0 300px; }
 .remark-reply { margin-top: 10px; padding: 8px 0 0 10px; border-left: 2px solid var(--al-border-strong); }
 .remark.resolved > :is(.remark-head, p, .remark-reply) { opacity: .62; } .remark small { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; color: var(--al-muted); font-size: 11px; } .remark small svg { width: 13px; height: 13px; }
 
@@ -314,7 +322,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .android .tab { height: 44px; min-width: 124px; } .android .tab > button:first-child { font-size: 13px; }
 .android .tab-close { width: 36px; height: 36px; } .android .tab-close svg { width: 16px; height: 16px; }
 .android .outline-link { padding-block: 12px; font-size: 14px; }
-.android .remark { font-size: 14px; } .android .remark-head strong { font-size: 13px; } .android .remark-head time { font-size: 11.5px; } .android .review-option { min-height: 44px; font-size: 13.5px; }
+.android .remark { font-size: 14px; } .android .remark-head strong { font-size: 13px; } .android .remark-head time { font-size: 11.5px; } .android .review-option { min-height: 44px; font-size: 13.5px; } .android .remark-composer textarea { font-size: 16px; } .android .remark-action { min-width: 40px; height: 40px; font-size: 13px; }
 .android .review-pane .icon-button { width: 44px; height: 44px; }
 .android .pill-tabs { flex-wrap: wrap; } .android .pill-tabs button { min-height: 42px; font-size: 13px; }
 .android .docx-toolbar__menu-item { min-height: 44px; } .android .docx-toolbar__button { min-width: 36px; min-height: 40px; }
@@ -368,4 +376,10 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
   .print-sheet:last-child { break-after: auto; }
   .print-sheet .docx-page { background: #fff; color: #000; box-shadow: none !important; border: 0 !important; outline: 0 !important; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* Numbers beside the lines, see line-numbers.ts. */
+.docx-line[data-line-number]::before {
+  content: attr(data-line-number); position: absolute; right: 100%; top: var(--line-top); margin-right: var(--line-gap);
+  font: var(--line-font); color: var(--line-color); letter-spacing: 0; white-space: pre; direction: ltr; pointer-events: none;
 }

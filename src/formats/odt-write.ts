@@ -2,8 +2,9 @@
 
 import { imageExtension, zip } from "./bytes";
 import type {
-  Block, Border, Borders, CharProps, DocModel, ImageData, Inline, ListDef, Paragraph, ParaProps, Section, Style, Table,
+  Block, Border, Borders, CharProps, DocModel, ImageData, Inline, ListDef, Paragraph, ParaProps, Revision, Section, Style, Table, Tracked,
 } from "./model";
+import { AUTO_DISTANCE, sameRevision } from "./model";
 import { escapeXml, tag } from "./xml";
 
 const URN = "urn:oasis:names:tc:opendocument:xmlns:";
@@ -22,6 +23,10 @@ const LINES: Record<string, string> = { double: "double", triple: "double", dott
   dotDash: "dash-dot", dotDotDash: "dash-dot-dot", threeDEngrave: "groove", threeDEmboss: "ridge", inset: "inset", outset: "outset" };
 const UNDERLINES: Record<string, string> = { dotted: "dotted", dottedHeavy: "dotted", dash: "dash", dashedHeavy: "dash", dashLong: "long-dash",
   dotDash: "dot-dash", dashDotHeavy: "dot-dash", dotDotDash: "dot-dot-dash", dashDotDotHeavy: "dot-dot-dash", wave: "wave", wavyHeavy: "wave", wavyDouble: "wave" };
+
+/** Text, or one of the marks that say where a change is. */
+type Piece = Inline | { type: "mark"; xml: string };
+type Line = Omit<Paragraph, "children"> & { children: Piece[] };
 
 const cm = (twips: number) => `${+(twips / 1440 * 2.54).toFixed(4)}cm`;
 const some = (attrs: Record<string, unknown>) => Object.values(attrs).some((value) => value !== undefined);
@@ -77,7 +82,7 @@ class OdtWriter {
         masters.push(this.master(section, name, `L${i + 1}`));
       }
       this.styles = this.content;
-      const text = this.blocks(section.blocks, i && !continued ? name : undefined);
+      const text = this.blocks(this.numberedBlocks(section, i), i && !continued ? name : undefined);
       if (section.columns < 2 || sections.length === 1) return text;
       const style = this.styles.name("Sect", (id) => tag("style:style", { "style:name": id, "style:family": "section" },
         tag("style:section-properties", { "text:dont-balance-text-columns": false }, columns(section))));
@@ -91,8 +96,8 @@ class OdtWriter {
       "style:font-family-generic": this.model.fontFamilies?.[font],
     })));
     this.files.push(["content.xml", HEAD + tag("office:document-content", NS, faces,
-      tag("office:automatic-styles", null, ...this.content.out), tag("office:body", null, tag("office:text", null, body)))]);
-    this.files.push(["styles.xml", HEAD + tag("office:document-styles", NS, faces, tag("office:styles", null, commonStyles, lists, NOTES),
+      tag("office:automatic-styles", null, ...this.content.out), tag("office:body", null, tag("office:text", null, this.trackedChanges(this.model.tracking), body)))]);
+    this.files.push(["styles.xml", HEAD + tag("office:document-styles", NS, faces, tag("office:styles", null, commonStyles, lists, NOTES, this.lineNumbers()),
       tag("office:automatic-styles", null, ...layouts, ...this.pages.out), tag("office:master-styles", null, ...masters))]);
     this.files.push(["meta.xml", HEAD + tag("office:document-meta", NS, tag("office:meta", null, tag("meta:generator", null, "alwrite"),
       title && tag("dc:title", null, escapeXml(title)), author && tag("meta:initial-creator", null, escapeXml(author))))]);
@@ -156,6 +161,9 @@ class OdtWriter {
       "style:text-position": props.vertical === "super" ? "super 58%" : props.vertical === "sub" ? "sub 58%" : undefined,
       "fo:text-transform": props.caps === undefined ? undefined : props.caps ? "uppercase" : "none",
       "fo:font-variant": props.smallCaps === undefined ? undefined : props.smallCaps ? "small-caps" : "normal",
+      "style:text-outline": props.outline,
+      "fo:text-shadow": props.shadow === undefined ? undefined : props.shadow ? "1pt 1pt" : "none",
+      "style:font-relief": props.emboss ? "embossed" : props.imprint ? "engraved" : props.emboss === undefined && props.imprint === undefined ? undefined : "none",
       "text:display": props.hidden === undefined ? undefined : props.hidden ? "none" : "true",
     };
     return some(attrs) ? tag("style:text-properties", attrs) : "";
@@ -173,6 +181,7 @@ class OdtWriter {
       "fo:keep-together": props.keepLines === undefined ? undefined : props.keepLines ? "always" : "auto",
       "fo:break-before": props.pageBreakBefore === undefined ? undefined : props.pageBreakBefore ? "page" : "auto",
       "style:contextual-spacing": props.contextualSpacing,
+      "text:number-lines": props.unnumbered === undefined ? props.countFrom && true : !props.unnumbered, "text:line-number": props.countFrom,
       "fo:background-color": props.background && `#${props.background.toLowerCase()}`,
       ...borderAttrs(props.borders),
       ...extra,
@@ -211,6 +220,31 @@ class OdtWriter {
     }));
   }
 
+  // ---- Line numbers --------------------------------------------------------
+
+  /** There is one setting for the whole document. */
+  private lineNumbers(): string {
+    const lines = this.model.sections.find((section) => section.lineNumbers)?.lineNumbers;
+    return lines ? tag("text:linenumbering-configuration", {
+      "text:number-lines": true, "text:offset": cm(lines.distance ?? AUTO_DISTANCE), "style:num-format": "1", "text:number-position": "left",
+      "text:increment": lines.every, "text:restart-on-page": lines.restart === "newPage", "text:count-empty-lines": true, "text:count-in-text-boxes": false,
+    }) : "";
+  }
+
+  /** What differs between the sections is said by their paragraphs. */
+  private numberedBlocks({ blocks, lineNumbers }: Section, index: number): Block[] {
+    if (!this.model.sections.some((section) => section.lineNumbers)) return blocks;
+    let from = lineNumbers && (lineNumbers.first > 1 || (index && lineNumbers.restart === "newSection")) ? lineNumbers.first : 0;
+    return blocks.map((block) => {
+      if (block.type !== "paragraph") return block;
+      if (!lineNumbers) return { ...block, props: { ...block.props, unnumbered: true } };
+      if (!from || block.props.unnumbered) return block;
+      const first = { ...block, props: { ...block.props, countFrom: from } };
+      from = 0;
+      return first;
+    });
+  }
+
   // ---- Pages ---------------------------------------------------------------
 
   private layout(section: Section, name: string): string {
@@ -233,12 +267,19 @@ class OdtWriter {
   }
 
   private master(section: Section, name: string, layout: string): string {
+    const write = (name: string, blocks: Block[]) => {
+      const outer = this.regions;
+      this.regions = [];
+      const text = this.blocks(blocks) || tag("text:p");
+      const out = tag(name, null, this.trackedChanges(), text);
+      this.regions = outer;
+      return out;
+    };
     const area = (kind: "header" | "footer") => {
       const { default: usual, first, even } = section[kind];
       if (!usual && !first && !even) return "";
-      return tag(`style:${kind}`, null, this.blocks(usual ?? []) || tag("text:p"))
-        + (even ? tag(`style:${kind}-left`, null, this.blocks(even) || tag("text:p")) : "")
-        + (first ? tag(`style:${kind}-first`, null, this.blocks(first) || tag("text:p")) : "");
+      return write(`style:${kind}`, usual ?? []) + (even ? write(`style:${kind}-left`, even) : "")
+        + (first ? write(`style:${kind}-first`, first) : "");
     };
     return tag("style:master-page", { "style:name": name, "style:page-layout-name": layout }, area("header"), area("footer"));
   }
@@ -248,18 +289,92 @@ class OdtWriter {
   /** `master`: the page style that the first block switches to. */
   private blocks(blocks: Block[], master?: string): string {
     let out = "";
+    let page = master;
+    let open: { id: string; revision: Revision } | undefined; // The insertion that the text is in.
     for (let i = 0; i < blocks.length; i++) {
-      const block = blocks[i]!;
-      const page = i === 0 ? master : undefined;
-      if (block.type === "table") { out += this.table(block, page); continue; }
-      const place = this.listOf(block);
-      if (!place) { out += this.paragraph(block, page); continue; }
-      out += this.listItem(block, place, page);
+      const first = blocks[i]!;
+      if (first.type === "table") { out += this.table(first, page); page = undefined; continue; }
+      const pieces: Piece[] = [];
+      let gone: { change: Tracked; lines: Paragraph[] } | undefined; // Deleted text that is being collected.
+      const finish = () => {
+        if (gone) pieces.push({ type: "mark", xml: tag("text:change", { "text:change-id": this.region(gone.change, gone.lines) }) });
+        gone = undefined;
+      };
+      const insertion = (revision: Revision | undefined) => {
+        if (sameRevision(open?.revision, revision)) return;
+        finish();
+        if (open) pieces.push({ type: "mark", xml: tag("text:change-end", { "text:change-id": open.id }) });
+        open = revision && { id: this.region({ inserted: revision }), revision };
+        if (open) pieces.push({ type: "mark", xml: tag("text:change-start", { "text:change-id": open.id }) });
+      };
+      const collect = (change: Tracked, line: Paragraph) => {
+        if (gone && !(sameRevision(gone.change.deleted, change.deleted) && sameRevision(gone.change.inserted, change.inserted))) finish();
+        gone ??= { change, lines: [{ ...line, children: [] }] };
+        return gone.lines;
+      };
+      let block = first;
+      for (;;) {
+        for (const item of block.children.flatMap(splitLink)) {
+          const inner = item.type === "link" ? item.children[0] ?? {} : item;
+          if (item.type !== "comment") insertion(inner.inserted);
+          if (inner.deleted) collect(inner, block).at(-1)!.children.push(item);
+          else { finish(); pieces.push(item); }
+        }
+        // Without its end, the text of a paragraph belongs to the next one.
+        const next: Block | undefined = blocks[i + 1];
+        const goesOn = next?.type === "paragraph";
+        if (goesOn && (block.inserted || block.deleted)) insertion(block.inserted);
+        if (!goesOn || !block.deleted) {
+          if (!block.inserted || !goesOn) insertion(undefined);
+          break;
+        }
+        const lines = collect(block, block);
+        Object.assign(lines.at(-1)!, { style: block.style, props: block.props });
+        lines.push({ ...next, children: [] });
+        block = next;
+        i++;
+      }
+      finish();
+      out += this.line({ ...block, children: pieces }, page);
+      page = undefined;
     }
     return out;
   }
 
-  private listOf(block: Paragraph): { list: ListDef; level: number } | null {
+  private regions: string[] = [];
+
+  private trackedChanges(on?: boolean): string {
+    return this.regions.length || on ? tag("text:tracked-changes", { "text:track-changes": on ?? false }, ...this.regions) : "";
+  }
+
+  /** Describes a change; the text only has marks with its number. */
+  private region({ inserted, deleted }: Tracked, lines: Paragraph[] = []): string {
+    const id = `ct${++this.counter}`;
+    const about = (revision: Revision) => tag("office:change-info", null, tag("dc:creator", null, escapeXml(revision.author)),
+      tag("dc:date", null, revision.date ?? "1970-01-01T00:00:00"));
+    const text = lines.map((line) => this.line({ ...line, inserted: undefined, deleted: undefined,
+      children: line.children.map((item) => item.type === "link" ? item : { ...item, inserted: undefined, deleted: undefined }) })).join("");
+    this.regions.push(tag("text:changed-region", { "xml:id": id, "text:id": id },
+      deleted && tag("text:deletion", null, about(deleted), text), inserted && tag("text:insertion", null, about(inserted))));
+    return id;
+  }
+
+  private line(block: Line, page?: string): string {
+    const place = this.listOf(block);
+    return place ? this.listItem(block, place, page) : this.paragraph(block, page);
+  }
+
+  private comment(id: number): string {
+    const comment = this.model.comments?.find((item) => item.id === id);
+    if (!comment) return "";
+    const parent = this.model.comments!.some((item) => item.id === comment.parent) ? comment.parent : undefined;
+    return tag("office:annotation", { "office:name": `comment${id}`, "loext:resolved": comment.resolved,
+      "loext:parent-name": parent === undefined ? undefined : `comment${parent}` },
+    tag("dc:creator", null, escapeXml(comment.author)), comment.date && tag("dc:date", null, comment.date),
+    comment.initials && tag("meta:creator-initials", null, escapeXml(comment.initials)), this.blocks(comment.blocks) || tag("text:p"));
+  }
+
+  private listOf(block: Line): { list: ListDef; level: number } | null {
     let { list, level } = block.props;
     for (let style = this.styleById.get(block.style ?? ""), guard = 0; style && guard < 20; guard++) {
       list ??= style.para.list;
@@ -274,7 +389,7 @@ class OdtWriter {
   private readonly startedLists = new Set<number>();
 
   /** Every item is a list that continues the last one, so that text in between does not restart it. */
-  private listItem(block: Paragraph, { list, level }: { list: ListDef; level: number }, page?: string): string {
+  private listItem(block: Line, { list, level }: { list: ListDef; level: number }, page?: string): string {
     const group = list.group ?? `#${list.id}`;
     const fresh = !this.startedLists.has(list.id);
     this.startedLists.add(list.id);
@@ -292,7 +407,7 @@ class OdtWriter {
     return out;
   }
 
-  private paragraph(block: Paragraph, page?: string): string {
+  private paragraph(block: Line, page?: string): string {
     const { list: _list, level: _level, ...props } = block.props;
     const base = block.style && this.styleById.has(block.style) ? this.styleName(block.style) : "Standard";
     // A page break at the very start or end is a property of a paragraph here.
@@ -322,11 +437,11 @@ class OdtWriter {
       : tag("text:h", { "text:style-name": style, "text:outline-level": outline + 1 }, text);
   }
 
-  private breakAfter(block: Paragraph): string {
+  private breakAfter(block: Line): string {
     return this.paragraph({ type: "paragraph", style: block.style, props: { pageBreakBefore: true, before: 0, after: 0 }, children: [] });
   }
 
-  private outline(block: Paragraph): number | undefined {
+  private outline(block: Line): number | undefined {
     if (block.props.outline !== undefined) return block.props.outline;
     for (let style = this.styleById.get(block.style ?? ""), guard = 0; style && guard < 20; guard++) {
       if (style.para.outline !== undefined) return style.para.outline;
@@ -378,7 +493,7 @@ class OdtWriter {
 
   // ---- Text ----------------------------------------------------------------
 
-  private inlines(items: Inline[]): string {
+  private inlines(items: Piece[]): string {
     let spaced = true; // A space at the start of a paragraph would be dropped, too.
     const plain = (text: string) => {
       let out = "";
@@ -405,8 +520,10 @@ class OdtWriter {
       const name = format ? this.styles.name("T", (id) => tag("style:style", { "style:name": id, "style:family": "text", "style:parent-style-name": parent }, format)) : parent;
       return tag("text:span", { "text:style-name": name }, text);
     };
-    const write = (item: Inline): string => {
+    const write = (item: Piece): string => {
       switch (item.type) {
+        case "mark": return item.xml;
+        case "comment": return item.at === "start" ? this.comment(item.id) : tag("office:annotation-end", { "office:name": `comment${item.id}` });
         case "text": return span(item.props, item.style, plain(item.text));
         case "tab": spaced = true; return span(item.props, undefined, tag("text:tab"));
         case "break": spaced = true; return tag("text:line-break");
@@ -468,6 +585,18 @@ const NOTES = tag("style:style", { "style:name": "Note_20_anchor", "style:displa
   + ["footnote", "endnote"].map((kind) => tag("text:notes-configuration", { "text:note-class": kind,
     "text:citation-style-name": "Note_20_anchor", "text:citation-body-style-name": "Note_20_anchor", "style:num-format": kind === "endnote" ? "i" : "1",
     "text:start-value": 0, ...(kind === "footnote" ? { "text:footnotes-position": "page", "text:start-numbering-at": "document" } : {}) })).join("");
+
+/** Every part of a link with a change of its own as a link of its own. */
+function splitLink(item: Inline): Inline[] {
+  if (item.type !== "link") return [item];
+  const parts: Extract<Inline, { type: "link" }>[] = [];
+  for (const inner of item.children) {
+    const [last, before] = [parts.at(-1), parts.at(-1)?.children[0]];
+    if (last && sameRevision(before!.inserted, inner.inserted) && sameRevision(before!.deleted, inner.deleted)) last.children.push(inner);
+    else parts.push({ ...item, children: [inner] });
+  }
+  return parts;
+}
 
 const length = (value: number | undefined) => value === undefined ? undefined : cm(value);
 const display = (name: string) => { const heading = /^heading ([1-9])$/i.exec(name)?.[1]; return heading ? `Heading ${heading}` : name; };

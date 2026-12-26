@@ -5,8 +5,9 @@ import { unzip, zip } from "../src/formats/bytes";
 import { readDoc } from "../src/formats/doc-read";
 import { readDocx } from "../src/formats/docx-read";
 import { writeDocx } from "../src/formats/docx-write";
-import { FormatError, plainText, type DocModel, type Inline, type Paragraph, type Table } from "../src/formats/model";
+import { FormatError, localTime, plainText, type Block, type DocModel, type Inline, type Paragraph, type Table } from "../src/formats/model";
 import { readOdt } from "../src/formats/odt-read";
+import { writeOdt } from "../src/formats/odt-write";
 import { readOle } from "../src/formats/ole";
 import { parseXml, tag } from "../src/formats/xml";
 
@@ -167,14 +168,117 @@ describe("parseXml", () => {
 describe.each([["DOC", () => readDoc(readOle(file("changes.doc")))], ["DOCX", () => readDocx(file("changes.docx"))]])("%s with tracked changes", (_name, open) => {
   const model = open();
 
-  it("joins paragraphs whose end was deleted, and leaves one whose end remains", () => {
-    expect(paragraphs(model).map((block) => plainText([block]))).toEqual(["First", "", "Joined text", "Last"]);
-    expect(model.losses.has("changes")).toBe(true);
+  it("keeps what was deleted, also the ends of paragraphs", () => {
+    const shown = paragraphs(model).map((block) => block.children.map((item) => item.type !== "text" ? "" : item.deleted ? `[${item.text}]` : item.text).join("") + (block.deleted ? "[¶]" : ""));
+    expect(shown).toMatchInlineSnapshot(`
+      [
+        "First",
+        "[gone][¶]",
+        "[empty]",
+        "Joined [¶]",
+        "text",
+        "Last",
+      ]
+    `);
+    expect(model.losses.has("changes")).toBe(false);
   });
 
   it("reads rows whose properties are too long for their usual place", () => {
     const table = model.sections[0]!.blocks.find((block): block is Table => block.type === "table")!;
     expect(table.rows.map((row) => row.cells.length)).toEqual([40, 40]);
     expect(table.rows[1]!.cells[39]!.background).toBe("FFEECC");
+  });
+});
+
+describe("comments and tracked changes", () => {
+  const ada = { author: "Ada", date: "2026-03-01T09:30:00" };
+  const bora = { author: "Bora Öz", date: "2026-03-02T18:05:10" };
+  const text = (value: string, change = {}): Inline => ({ type: "text", text: value, props: {}, ...change });
+  const para = (children: Inline[], change = {}): Paragraph => ({ type: "paragraph", props: {}, children, ...change });
+  const model = (blocks: Block[]): DocModel => ({
+    ...readDocx(writeDocx({ defaults: {}, styles: [], lists: [], sections: [], losses: new Set() })), tracking: true,
+    sections: [{ ...readDocx(file("rapor.docx")).sections[0]!, header: {}, footer: {}, blocks }],
+    comments: [
+      { id: 0, author: "Ada", initials: "A", date: ada.date, resolved: true, blocks: [para([text("Neden?")]), para([text("İkinci satır")])] },
+      { id: 1, author: "Bora Öz", initials: "BÖ", date: bora.date, parent: 0, blocks: [para([text("Çünkü.")])] },
+    ],
+  });
+  const mark = (id: number, at: "start" | "end"): Inline => ({ type: "comment", id, at });
+  const show = (blocks: Block[]) => {
+    const change = (value: string, { inserted, deleted }: { inserted?: { author: string; date?: string }; deleted?: { author: string; date?: string } }) =>
+      `${inserted ? `+${inserted.author[0]}(` : ""}${deleted ? `-${deleted.author[0]}(` : ""}${value}${inserted ? ")" : ""}${deleted ? ")" : ""}`;
+    const inline = (item: Inline): string => item.type === "text" ? change(item.text, item) : item.type === "comment" ? `<${item.at === "end" ? "/" : ""}${item.id}>`
+      : item.type === "link" ? `[${item.children.map(inline).join("")}]` : item.type;
+    return blocks.map((block) => block.type === "table" ? "table" : block.children.map(inline).join("") + change("¶", block)).join("");
+  };
+  const ways: [string, (from: DocModel) => DocModel][] = [
+    ["DOCX", (from) => readDocx(writeDocx(from))],
+    ["ODT", (from) => readOdt(unzip(writeOdt(from)))],
+  ];
+  const [inserted, deleted] = [{ inserted: ada }, { deleted: bora }];
+  const table: Block = { type: "table", columns: [2000], rows: [{ cells: [{ span: 1, blocks: [para([text("cell", inserted)])] }] }] };
+
+  describe.each(ways)("%s", (_name, way) => {
+    it.each<[string, Block[]]>([
+      ["inside a paragraph", [para([text("a "), text("new", inserted), text(" b "), text("old", deleted), text(" c")])]],
+      ["at both ends", [para([text(" x", deleted), text("a"), text("y ", inserted)]), para([text("b")])]],
+      ["over several paragraphs", [para([text("a"), text("b", inserted)], inserted), para([text("c", inserted)], inserted), para([text("d", inserted), text("e")])]],
+      ["over deleted ends", [para([text("a"), text("b", deleted)], deleted), para([text("c", deleted)], deleted), para([text("d", deleted), text("e")]), para([text("f")])]],
+      ["with kept text between deleted ends", [para([text("a")], deleted), para([text("b")], deleted), para([text("c")])]],
+      ["in what was added and deleted again", [para([text("a"), text("b", inserted), text("c", { inserted: ada, deleted: bora }), text("d", inserted)])]],
+      ["of two people next to each other", [para([text("a", inserted), text("b", { inserted: bora }), text("c", deleted), text("d", { deleted: ada })])]],
+      ["in links", [para([{ type: "link", href: "https://example.com/", children: [text("a", inserted)] }, text("b")])]],
+      ["next to tables", [para([text("a", inserted)]), table, para([text("b", deleted)])]],
+      ["with comments", [para([text("a"), mark(0, "start"), mark(1, "start"), text("b", inserted)], inserted), para([text("c", inserted), mark(0, "end"), mark(1, "end"), text("d", deleted)])]],
+    ])("keeps changes %s", (_what, blocks) => {
+      expect(show(way(model(blocks)).sections[0]!.blocks).replace(/¶$/, "")).toBe(show(blocks).replace(/¶$/, ""));
+    });
+
+    it("keeps comments with replies, dates and what is settled", () => {
+      const from = model([para([mark(0, "start"), mark(1, "start"), text("a"), mark(0, "end"), mark(1, "end")])]);
+      const to = way(from);
+      expect(to.comments!.map(({ blocks, ...rest }) => ({ ...rest, text: plainText(blocks) }))).toEqual([
+        { id: 0, author: "Ada", initials: "A", date: ada.date, resolved: true, parent: undefined, text: "Neden?\nİkinci satır" },
+        { id: 1, author: "Bora Öz", initials: "BÖ", date: bora.date, resolved: undefined, parent: 0, text: "Çünkü." },
+      ]);
+      expect(to.tracking).toBe(true);
+      expect(inlines(to).find((item) => item.type === "text")!.inserted).toBeUndefined();
+    });
+  });
+
+  // Written by LibreOffice, which has no replies in DOC and puts them before the comment in ODT.
+  it.each([["yorum.doc", [undefined, undefined, undefined, undefined]], ["yorum.odt", [2, 2, undefined, undefined]]])("reads %s", (name, parents) => {
+    const read = readDocx(openDocument(file(name)).docx);
+    expect(read.comments!.map(({ parent }) => parent)).toEqual(parents);
+    expect(read.comments!.find((comment) => comment.date === "2026-12-01T09:30:00")).toMatchObject({ author: "Ayşe Yılmaz", initials: "AY" });
+    expect(read.losses.size).toBe(0);
+    const changed = (kind: "inserted" | "deleted") => inlines(read).flatMap((item) => item.type === "text" && item[kind] ? [`${item[kind]!.author}: ${item.text}`] : []);
+    expect(changed("inserted")).toMatchInlineSnapshot(`
+      [
+        "Ayşe Yılmaz: 150.000 TL ",
+        "Mehmet Kaya: Ek süre istenebilir.",
+      ]
+    `);
+    expect(changed("deleted")).toMatchInlineSnapshot(`
+      [
+        "Ayşe Yılmaz: 100.000 TL ",
+        "Mehmet Kaya: Bu cümle tamamen çıkarıldı. ",
+        "Ayşe Yılmaz: Silinen bir paragraf.",
+      ]
+    `);
+  });
+
+  it("puts replies that the text does not mention next to their comment", () => {
+    const files = unzip(writeDocx(model([para([mark(0, "start"), mark(1, "start"), text("a"), mark(0, "end"), mark(1, "end")])])));
+    const document = new TextDecoder().decode(files["word/document.xml"]).replace(/<w:commentRange(Start|End) w:id="1"\/>|<w:r><w:commentReference w:id="1"\/><\/w:r>/g, "");
+    expect(document).not.toContain('w:id="1"');
+    const read = readDocx(zip(Object.entries({ ...files, "word/document.xml": new TextEncoder().encode(document) })));
+    expect(show(read.sections[0]!.blocks)).toBe("<0><1>a</0></1>¶");
+  });
+
+  it("reads dates as local time", () => {
+    expect(localTime("2026-03-01T09:30:00.123456789")).toBe("2026-03-01T09:30:00");
+    expect(localTime("2026-03-01T09:30:00Z", false)).toBe("2026-03-01T09:30:00");
+    for (const none of ["yesterday", "", undefined, "0000-00-00T00:00:00"]) expect(localTime(none)).toBeUndefined();
   });
 });

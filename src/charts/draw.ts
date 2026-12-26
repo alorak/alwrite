@@ -1,149 +1,10 @@
 // Turns a chart into plain shapes and lines of text. All sizes are in points.
 
 import { formatNumber } from "./format";
-import type { Axis, Chart, Data, Fill, Labels, Line, Look, Marker, Plot, Series, TextStyle } from "./read";
-
-export interface Point { x: number; y: number }
-export interface Shape { paths: Point[][]; closed: boolean; fill: Fill | null; line: Line | null }
-export interface Box { x: number; y: number; w: number; h: number }
-export interface Text extends Box { text: string; style: TextStyle; align: "left" | "center" | "right"; anchor: "top" | "center" | "bottom"; turn: number }
-export interface Room { scheme: (name: string) => string | null; locale: string; measure: (text: string, style: TextStyle) => number }
-
-const PAD = 7;
-const GAP = 4;
-const row = (style: TextStyle) => style.size * 1.25;
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const within = (at: Point, box: Box) => at.x >= box.x - 1 && at.x <= box.x + box.w + 1 && at.y >= box.y - 1 && at.y <= box.y + box.h + 1;
-const tidy = (value: number) => Number(value.toPrecision(12));
-const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-
-interface Scale { min: number; max: number; ticks: number[]; minor: number[]; at: (value: number) => number }
-
-function makeScale(axis: Axis | undefined, low: number, high: number, length: number, size: number, exact = false): Scale {
-  if (!(low <= high)) { low = 0; high = 1; }
-  const turn = (at: number) => axis?.reversed ? 1 - at : at;
-  if (axis?.log && axis.log > 1) {
-    const power = (value: number) => Math.log(value) / Math.log(axis.log!);
-    const first = Math.floor(power(axis.min && axis.min > 0 ? axis.min : low > 0 ? low : 1) + 1e-9);
-    const last = Math.max(first + 1, Math.ceil(power(axis.max && axis.max > 0 ? axis.max : Math.max(high, 1)) - 1e-9));
-    const ticks = Array.from({ length: Math.min(60, last - first + 1) }, (_, i) => axis.log! ** (first + i));
-    return { min: axis.log ** first, max: axis.log ** last, ticks, minor: [], at: (value) => turn(value > 0 ? (power(value) - first) / (last - first) : 0) };
-  }
-  // As in a spreadsheet: starts at zero unless all values lie close together.
-  if (!exact) {
-    if (low === high) { if (low > 0) low = 0; else if (high < 0) high = 0; else high = 1; }
-    if (low > 0 && (high - low) / high > 1 / 6) low = 0;
-    if (high < 0 && (high - low) / -low > 1 / 6) high = 0;
-    const spare = (high - low) * 0.05;
-    if (high > 0) high += spare;
-    if (low < 0) low -= spare;
-    else if (low > 0) low -= (high - low) / 2;
-  }
-  const from = axis?.min ?? low;
-  const to = Math.max(axis?.max ?? high, from + 1e-9);
-  const most = clamp(length / (size * 1.9), 2, 9);
-  const rough = (to - from) / most;
-  const ten = 10 ** Math.floor(Math.log10(rough));
-  let step = axis?.step && axis.step > 0 && (to - from) / axis.step <= 200 ? axis.step : tidy([1, 2, 5, 10].find((times) => times * ten >= rough * 0.999)! * ten);
-  if (exact && !axis?.step) step = [0.1, 0.2, 0.25, 0.5].find((one) => one >= rough) ?? 0.5;
-  const min = axis?.min ?? tidy(Math.floor(from / step + 1e-9) * step);
-  const max = axis?.max ?? tidy(Math.ceil(to / step - 1e-9) * step);
-  const ticks: number[] = [];
-  for (let i = 0; i <= 250 && min + i * step <= max + step * 1e-6; i++) ticks.push(tidy(min + i * step));
-  return { min, max, ticks, minor: ticks.slice(0, -1).flatMap((tick) => [1, 2, 3, 4].map((part) => tick + (step * part) / 5)), at: (value) => turn((value - min) / (max - min || 1)) };
-}
-
-/** Breaks text the way the page will, to know how high it gets. */
-function lines(text: string, style: TextStyle, width: number, measure: Room["measure"]): number {
-  return text.split("\n").reduce((count, paragraph) => {
-    let used = 0;
-    let rows = 1;
-    for (const word of paragraph.split(/(?<=\s)/)) {
-      const wide = measure(word, style);
-      if (used && used + wide > width) { rows++; used = 0; }
-      used += wide;
-    }
-    return count + rows;
-  }, 0);
-}
-
-/** As much of a text as fits into one line. */
-function shorten(text: string, style: TextStyle, width: number, measure: Room["measure"]): string {
-  if (measure(text, style) <= width) return text;
-  let end = text.length;
-  while (end > 1 && measure(`${text.slice(0, end)}…`, style) > width) end--;
-  return `${text.slice(0, end).trimEnd()}…`;
-}
-
-const arc = (cx: number, cy: number, radius: number, from: number, to: number): Point[] => {
-  const steps = Math.max(2, Math.ceil(Math.abs(to - from) / (Math.PI / 60)));
-  return Array.from({ length: steps + 1 }, (_, i) => { const angle = from + ((to - from) * i) / steps; return { x: cx + radius * Math.sin(angle), y: cy - radius * Math.cos(angle) }; });
-};
-const rectangle = ({ x, y, w, h }: Box): Point[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
-
-function smooth(points: Point[]): Point[] {
-  if (points.length < 3) return points;
-  const out = [points[0]!];
-  for (let i = 0; i < points.length - 1; i++) {
-    const [a, b, c, d] = [points[i - 1] ?? points[i]!, points[i]!, points[i + 1]!, points[i + 2] ?? points[i + 1]!];
-    for (let part = 1; part <= 10; part++) {
-      const t = part / 10;
-      const curve = (p: number, q: number, r: number, s: number) => 0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t * t * t);
-      out.push({ x: curve(a.x, b.x, c.x, d.x), y: curve(a.y, b.y, c.y, d.y) });
-    }
-  }
-  return out;
-}
-
-const SYMBOLS = ["diamond", "square", "triangle", "x", "star", "circle", "plus", "dot", "dash"];
-function symbol(name: string, { x, y }: Point, size: number): { paths: Point[][]; closed: boolean } {
-  const r = size / 2;
-  const cross = [[{ x: x - r, y: y - r }, { x: x + r, y: y + r }], [{ x: x - r, y: y + r }, { x: x + r, y: y - r }]];
-  const upright = [[{ x: x - r, y }, { x: x + r, y }], [{ x, y: y - r }, { x, y: y + r }]];
-  switch (name) {
-    case "square": return { paths: [rectangle({ x: x - r, y: y - r, w: size, h: size })], closed: true };
-    case "diamond": return { paths: [[{ x, y: y - r }, { x: x + r, y }, { x, y: y + r }, { x: x - r, y }]], closed: true };
-    case "triangle": return { paths: [[{ x, y: y - r }, { x: x + r, y: y + r }, { x: x - r, y: y + r }]], closed: true };
-    case "dash": return { paths: [rectangle({ x: x - r, y: y - r / 4, w: size, h: r / 2 })], closed: true };
-    case "x": return { paths: cross, closed: false };
-    case "plus": return { paths: upright, closed: false };
-    case "star": return { paths: [...cross, ...upright.slice(1)], closed: false };
-    default: return { paths: [arc(x, y, name === "dot" ? r / 2 : r, 0, Math.PI * 2)], closed: true };
-  }
-}
-
-/** The pieces of a line that lie in the box. */
-function cutLine(path: Point[], box: Box): Point[][] {
-  const pieces: Point[][] = [];
-  let joined = false;
-  for (let i = 1; i < path.length; i++) {
-    const [a, b] = [path[i - 1]!, path[i]!];
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    let [from, to] = [0, 1];
-    for (const [step, room] of [[-dx, a.x - box.x], [dx, box.x + box.w - a.x], [-dy, a.y - box.y], [dy, box.y + box.h - a.y]] as const) {
-      if (step === 0) { if (room < 0) to = -1; }
-      else if (step < 0) from = Math.max(from, room / step);
-      else to = Math.min(to, room / step);
-    }
-    if (from > to) { joined = false; continue; }
-    const at = (part: number) => ({ x: a.x + dx * part, y: a.y + dy * part });
-    if (joined && from === 0) pieces.at(-1)!.push(at(to));
-    else pieces.push([at(from), at(to)]);
-    joined = to === 1;
-  }
-  return pieces;
-}
-
-/** What is left of an area within the box. */
-function cutArea(path: Point[], box: Box): Point[] {
-  const sides: ["x" | "y", number, 1 | -1][] = [["x", box.x, 1], ["x", box.x + box.w, -1], ["y", box.y, 1], ["y", box.y + box.h, -1]];
-  return sides.reduce((points, [axis, edge, sign]) => points.flatMap((b, i) => {
-    const a = points.at(i - 1)!;
-    const [inA, inB] = [(a[axis] - edge) * sign >= 0, (b[axis] - edge) * sign >= 0];
-    const part = (edge - a[axis]) / (b[axis] - a[axis]);
-    return [...(inA !== inB ? [{ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part }] : []), ...(inB ? [b] : [])];
-  }), path);
-}
+import type { Axis, Chart, Data, Fill, Labels, Line, Look, Marker, Plot, Series, Spread, TextStyle } from "./read";
+import { arc, clamp, cutArea, cutLine, GAP, isNumber, lines, makeScale, PAD, rectangle, row, shorten, smooth, symbol, SYMBOLS, within, type Box, type Brush, type Point, type Room, type Shape, type Text } from "./shapes";
+import { bandsOf, drawSurface } from "./surface";
+import { drawTree } from "./tree";
 
 export function drawChart(chart: Chart, width: number, height: number, room: Room): { shapes: Shape[]; texts: Text[] } {
   const shapes: Shape[] = [];
@@ -193,6 +54,8 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
     }
   };
 
+  const brush: Brush = { write, shape, automatic, measure, locale };
+
   // ---- Frame, title, legend
   shape([rectangle({ x: 0, y: 0, w: width, h: height })], true, chart.area.fill === undefined ? { color: room.scheme("bg1") ?? "FFFFFF", alpha: 1 } : chart.area.fill, chart.area.line === undefined ? { color: "D9D9D9", alpha: 1, width: 0.75 } : chart.area.line && { ...chart.area.line, color: chart.area.line.color || "D9D9D9" });
   const free: Box = { x: PAD, y: PAD, w: Math.max(1, width - 2 * PAD), h: Math.max(1, height - 2 * PAD) };
@@ -215,7 +78,18 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
     const { legend } = chart;
     const entries: { text: string; draw: (box: Box) => void }[] = [];
     let position = 0;
+    const square = (box: Box, fill: Fill | null, line: Line | null) => {
+      const size = Math.min(6, box.h);
+      shape([rectangle({ x: box.x + (box.w - size) / 2, y: box.y + (box.h - size) / 2, w: size, h: size })], true, fill, line);
+    };
     for (const plot of chart.plots) {
+      if (plot.surface || plot.tree) {
+        const named = plot.surface ? bandsOf(chart, plot, height, brush).map(({ name, fill, line }) => ({ name, fill, line })) : [...plot.tree!.parts].sort((a, b) => a.tint - b.tint).map((part) => ({ name: part.name, fill: { color: automatic(part.tint), alpha: 1 }, line: null }));
+        // Beside the plot the highest band stands on top, as on the axis.
+        if (plot.surface && /^(l|r|tr)$/.test(legend.position)) named.reverse();
+        for (const { name, fill, line } of named) entries.push({ text: name, draw: (box) => square(box, fill, line) });
+        continue;
+      }
       const single = plot.varied && plot.series.length === 1 || plot.kind === "pie" || plot.kind === "doughnut";
       const rows = single ? Array.from({ length: plot.series[0]?.values.count ?? 0 }, (_, point) => ({ series: plot.series[0]!, point })) : plot.series.map((series) => ({ series, point: undefined }));
       for (const { series, point } of rows) {
@@ -229,7 +103,7 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
             if (isLine(plot)) {
               shape([[{ x: box.x, y: middle.y }, { x: box.x + box.w, y: middle.y }]], false, null, line);
               if (mark) { const drawn = symbol(mark.name, middle, mark.size); shape(drawn.paths, drawn.closed, drawn.closed ? mark.fill : null, mark.line); }
-            } else { const size = Math.min(6, box.h); shape([rectangle({ x: middle.x - size / 2, y: middle.y - size / 2, w: size, h: size })], true, fill, line); }
+            } else square(box, fill, line);
           },
         });
       }
@@ -336,6 +210,13 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
     return { shapes, texts };
   }
 
+  const own = chart.plots.find((plot) => plot.surface || plot.tree);
+  if (own) {
+    if (own.surface) drawSurface(chart, own, placed ?? outer, height, brush);
+    else drawTree(own, placed ?? outer, brush);
+    return { shapes, texts };
+  }
+
   // ---- Radar
   const radars = chart.plots.filter((plot) => plot.kind === "radar");
   if (radars.length) {
@@ -419,7 +300,8 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
     const stacks = new Map<Series, { from: number; to: number }[]>();
     let share = false;
     for (const plot of pair.plots) {
-      if (!/tacked$/.test(plot.grouping)) continue;
+      for (const series of plot.series) if (series.spans) stacks.set(series, Array.from({ length: count }, (_, point) => series.spans![point] ?? { from: 0, to: 0 }));
+      if (!/tacked$/.test(plot.grouping) || plot.series.some((series) => series.spans)) continue;
       share ||= plot.grouping === "percentStacked";
       const above = new Array<number>(count).fill(0);
       const below = new Array<number>(count).fill(0);
@@ -432,7 +314,7 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
         return { from, to: (pile[point] = from + amount) };
       }));
     }
-    const amounts = everything.flatMap((series) => stacks.get(series)?.flatMap(({ from, to }) => [from, to]) ?? series.values.values.filter(isNumber));
+    const amounts = everything.flatMap((series) => stacks.get(series)?.flatMap(({ from, to }) => [from, to]) ?? series.boxes?.flatMap((box) => box ? [box.from, box.to, ...box.dots] : []) ?? series.values.values.filter(isNumber));
     const low = amounts.reduce((least, one) => Math.min(least, one), Infinity);
     const high = amounts.reduce((most, one) => Math.max(most, one), -Infinity);
     const scale = makeScale(pair.up, share ? Math.min(0, low) : low, share ? 1 : pair.plots.some((plot) => plot.kind === "bubble") ? high + Math.abs(high) * 0.12 : high, sizeUp, pair.up?.style.size ?? 10, share);
@@ -528,9 +410,9 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
   }
 
   // Areas first, then bars, then lines.
-  const layers = { area: 0, bar: 1, bubble: 2, line: 3, scatter: 3, pie: 4, doughnut: 4, radar: 4 };
+  const layers: Partial<Record<Plot["kind"], number>> = { area: 0, bar: 1, bubble: 2 };
   const notes: (() => void)[] = [];
-  for (const one of ready) for (const plot of [...one.pair.plots].sort((a, b) => layers[a.kind] - layers[b.kind])) {
+  for (const one of ready) for (const plot of [...one.pair.plots].sort((a, b) => (layers[a.kind] ?? 3) - (layers[b.kind] ?? 3))) {
     const { pair, scale, wide, stacks, slotOf, place, slots, count, crossing, share } = one;
     const clip = pair.up?.min != null || pair.up?.max != null || pair.across?.min != null || pair.across?.max != null ? inner : undefined;
     const base = scale.at(crossing);
@@ -556,6 +438,17 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
       notes.push(() => write(label.text, style, { x: x - w / 2, y: y - h / 2, w, h }));
     };
 
+    const drawSpread = (box: Spread, { fill, line }: ReturnType<typeof paint>, start: number, thick: number) => {
+      const color = line?.color ?? darker(fill?.color ?? "808080");
+      const edge: Line = line ?? { color, alpha: 1, width: 0.75 };
+      const at = (across: number, amount: number) => spot(false, start + thick * across, scale.at(amount));
+      const [a, b] = [at(0, box.high), at(1, box.low)];
+      shape([[at(0.5, box.high), at(0.5, box.to)], [at(0.5, box.low), at(0.5, box.from)], [at(0.25, box.to), at(0.75, box.to)], [at(0.25, box.from), at(0.75, box.from)]], false, null, edge, clip);
+      shape([rectangle({ x: a.x, y: Math.min(a.y, b.y), w: b.x - a.x, h: Math.abs(b.y - a.y) })], true, fill, edge, clip);
+      shape([[at(0, box.median), at(1, box.median)]], false, null, edge, clip);
+      if (box.mean !== null) shape(symbol("x", at(0.5, box.mean), Math.min(7, (b.x - a.x) * 0.4)).paths, false, null, edge, clip);
+      for (const dot of box.dots) shape(symbol("circle", at(0.5, dot), 4).paths, true, fill, null, clip);
+    };
     if (plot.kind === "bar") {
       const stacked = /tacked$/.test(plot.grouping);
       const together = stacked ? 1 : plot.series.length;
@@ -567,6 +460,11 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
         for (let point = 0; point < count; point++) {
           const raw = series.values.values[point];
           const slot = slotOf(point);
+          const spread = series.boxes?.[point];
+          if (spread) {
+            const start = place(slot) - room / 2 + order * thick * (1 - overlap);
+            drawSpread(spread, paint(plot, series), start, thick);
+          }
           if (!isNumber(raw) || Number.isNaN(slot)) continue;
           const stack = stacks.get(series)?.[point];
           const [from, to] = stack ? [stack.from === 0 ? base : scale.at(stack.from), scale.at(stack.to)] : [base, scale.at(raw)];
@@ -582,7 +480,15 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
           note(series, point, raw, { x: box.x + box.w / 2, y: box.y + box.h / 2 }, { box, negative: to < from });
         }
         for (const { paint: own, paths } of looks.values()) shape(paths, true, own.fill, own.line, clip);
+        if (series.meanLine && series.boxes) {
+          const means = series.boxes.flatMap((box, point) => box && box.mean !== null ? [spot(false, place(slotOf(point)) - room / 2 + order * thick * (1 - overlap) + thick / 2, scale.at(box.mean))] : []);
+          shape([means], false, null, { color: automatic(series.index), alpha: 1, width: 1 }, clip);
+        }
       });
+      if (plot.links) {
+        const ends = Array.from({ length: count }, (_, point) => plot.series.find((series) => series.spans?.[point])?.spans![point]);
+        shape(ends.slice(0, -1).flatMap((end, point) => end && ends[point + 1] ? [[spot(pair.horizontal, place(point) + room / 2, scale.at(end.to)), spot(pair.horizontal, place(point + 1) - room / 2, scale.at(end.to))]] : []), false, null, plot.links, clip);
+      }
       continue;
     }
 
@@ -697,7 +603,9 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
   return { shapes, texts };
 }
 
-const say = (data: Data | null, point: number, locale: string, format: string | null = null): string => {
+const darker = (hex: string) => hex.replace(/../g, (two) => Math.round(parseInt(two, 16) * 0.75).toString(16).padStart(2, "0"));
+
+export const say = (data: Data | null, point: number, locale: string, format: string | null = null): string => {
   const value = data?.values[point];
   return value === undefined ? "" : typeof value === "number" ? formatNumber(value, format ?? data!.format, locale) : value;
 };

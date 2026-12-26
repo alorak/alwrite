@@ -3,14 +3,15 @@
 
 import { imageExtension, unzip } from "./bytes";
 import {
-  FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type DocModel, type Float,
-  type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Section, type Style, type Table,
+  FormatError, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
+  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Section,
+  type Style, type Table, type Tracked,
 } from "./model";
 import { child, descendants, elements, parseXml, textOf, type XmlElement } from "./xml";
 
 type Relations = Map<string, { target: string; external: boolean }>;
 interface Part { path: string; relations: Relations }
-interface Field { code: string; result: boolean; out: Inline[] }
+interface Field { code: string; result: boolean; deleted: boolean; out: Inline[] }
 
 const HIGHLIGHTS: Record<string, string> = { black: "000000", blue: "0000FF", cyan: "00FFFF", green: "00FF00", magenta: "FF00FF",
   red: "FF0000", yellow: "FFFF00", white: "FFFFFF", darkBlue: "000080", darkCyan: "008080", darkGreen: "008000", darkMagenta: "800080",
@@ -27,6 +28,7 @@ const shade = (parent: XmlElement | undefined) => {
   const fill = color(child(parent, "w:shd")?.attrs["w:fill"]);
   return fill === "auto" ? undefined : fill;
 };
+const revision = (element: XmlElement): Revision => ({ author: element.attrs["w:author"] ?? "", date: localTime(element.attrs["w:date"], false) });
 const twips = (emu: string | undefined) => Math.round((number(emu) ?? 0) / 635);
 
 export function readDocx(bytes: Uint8Array): DocModel {
@@ -87,6 +89,8 @@ class DocxReader {
       for (const note of elements(this.xml(target), `w:${kind}`)) this.notes[kind].set(note.attrs["w:id"] ?? "", note);
     }
 
+    this.readComments(main, body);
+
     const sections: Section[] = [];
     let blocks: Block[] = [];
     const settings = related("settings");
@@ -109,8 +113,65 @@ class DocxReader {
     return {
       title: about("dc:title"), author: about("dc:creator"), language: child(runDefaults, "w:lang")?.attrs["w:val"],
       defaults: { font: "Times New Roman", size: 20, ...this.charProps(runDefaults) },
-      styles, lists: this.lists, sections, losses: this.losses,
+      styles, lists: this.lists, sections, comments: [...this.comments.values()], tracking: on(settings, "w:trackRevisions"), losses: this.losses,
     };
+  }
+
+  // ---- Comments and changes --------------------------------------------------
+
+  private readonly comments = new Map<string, Comment>();
+  /** Replies that the text does not mention; they go where the comment is. */
+  private readonly silent = new Map<string, string[]>();
+  private readonly started = new Set<string>();
+  private readonly ended = new Set<string>();
+  private change: Tracked = {};
+
+  private readComments(main: Part, body: XmlElement) {
+    const target = main.relations.get("comments")?.target;
+    const root = this.xml(target);
+    if (!root) return;
+    const part = this.part(target!);
+    const byParagraph = new Map<string, string>();
+    elements(root, "w:comment").forEach((element, index) => {
+      const id = element.attrs["w:id"] ?? "";
+      this.comments.set(id, {
+        id: index, author: element.attrs["w:author"] ?? "", initials: element.attrs["w:initials"] || undefined,
+        date: localTime(element.attrs["w:date"], false), blocks: trimNote(this.blocks(element, part)),
+      });
+      for (const paragraph of descendants(element, "w:p")) byParagraph.set(paragraph.attrs["w14:paraId"] ?? "", id);
+    });
+    const mentioned = new Set(["w:commentRangeStart", "w:commentReference"].flatMap((name) => descendants(body, name)).map((mark) => mark.attrs["w:id"]));
+    for (const entry of elements(this.xml(main.relations.get("commentsExtended")?.target), "w15:commentEx")) {
+      const id = byParagraph.get(entry.attrs["w15:paraId"] ?? "-");
+      const comment = this.comments.get(id ?? "");
+      if (!comment) continue;
+      if (/^(1|true|on)$/.test(entry.attrs["w15:done"] ?? "")) comment.resolved = true;
+      const parent = byParagraph.get(entry.attrs["w15:paraIdParent"] ?? "-");
+      if (parent === undefined || parent === id) continue;
+      comment.parent = this.comments.get(parent)!.id;
+      if (!mentioned.has(id!)) this.silent.set(parent, [...this.silent.get(parent) ?? [], id!]);
+    }
+  }
+
+  /** The marks of a comment and of the replies that have none. */
+  private commentMarks(element: XmlElement): Inline[] {
+    const id = element.attrs["w:id"] ?? "";
+    const all = [id, ...this.silent.get(id) ?? []].flatMap((key) => this.comments.get(key)?.id ?? []);
+    const marks = (at: "start" | "end") => all.map((comment): Inline => ({ type: "comment", id: comment, at }));
+    // The reference comes last and makes up for a mark that is missing.
+    const once = (at: "start" | "end") => {
+      const done = at === "start" ? this.started : this.ended;
+      return done.has(id) ? [] : (done.add(id), marks(at));
+    };
+    if (element.name === "w:commentRangeStart") return once("start");
+    return element.name === "w:commentRangeEnd" && !this.started.has(id) ? [] : [...once("start"), ...once("end")];
+  }
+
+  /** Runs with other tracked changes than the text around: none, or one more. */
+  private within<T>(change: Tracked, read: () => T): T {
+    const outer = this.change;
+    this.change = change;
+    try { return read(); } finally { this.change = outer; }
   }
 
   // ---- Properties ------------------------------------------------------------
@@ -148,7 +209,8 @@ class DocxReader {
     const theme = fonts?.["w:asciiTheme"] ?? fonts?.["w:hAnsiTheme"];
     const font = (theme && this.theme[theme.startsWith("major") ? "major" : "minor"]) || fonts?.["w:ascii"] || fonts?.["w:hAnsi"];
     if (font) props.font = font;
-    const flags = { bold: "w:b", italic: "w:i", strike: "w:strike", caps: "w:caps", smallCaps: "w:smallCaps", hidden: "w:vanish" } as const;
+    const flags = { bold: "w:b", italic: "w:i", strike: "w:strike", caps: "w:caps", smallCaps: "w:smallCaps", hidden: "w:vanish",
+      outline: "w:outline", shadow: "w:shadow", emboss: "w:emboss", imprint: "w:imprint" } as const;
     for (const [key, name] of Object.entries(flags) as [keyof typeof flags, string][]) {
       const value = on(element, name);
       if (value !== undefined) props[key] = value;
@@ -163,6 +225,9 @@ class DocxReader {
     const vertical = val(element, "w:vertAlign");
     if (vertical === "superscript") props.vertical = "super";
     if (vertical === "subscript") props.vertical = "sub";
+    // White letters that only their coloured line shows would not be seen without it.
+    const line = child(element, "w14:textOutline");
+    if (line && !child(line, "w14:noFill") && props.color === "FFFFFF") Object.assign(props, { color: "auto", outline: true });
     return props;
   }
 
@@ -190,7 +255,7 @@ class DocxReader {
       const rule = spacing["w:lineRule"];
       props.lineRule = rule === "exact" || rule === "atLeast" ? rule : "auto";
     }
-    const flags = { keepNext: "w:keepNext", keepLines: "w:keepLines", pageBreakBefore: "w:pageBreakBefore", contextualSpacing: "w:contextualSpacing" } as const;
+    const flags = { keepNext: "w:keepNext", keepLines: "w:keepLines", pageBreakBefore: "w:pageBreakBefore", contextualSpacing: "w:contextualSpacing", unnumbered: "w:suppressLineNumbers" } as const;
     for (const [key, name] of Object.entries(flags) as [keyof typeof flags, string][]) {
       const value = on(element, name);
       if (value !== undefined) props[key] = value;
@@ -276,6 +341,10 @@ class DocxReader {
     section.footerDistance = number(margin["w:footer"]) ?? section.footerDistance;
     section.columns = Math.max(1, number(columns["w:num"]) ?? 1);
     section.columnGap = number(columns["w:space"]) ?? 708;
+    const lines = child(element, "w:lnNumType")?.attrs ?? {};
+    const every = number(lines["w:countBy"]);
+    // Word stores one less than the first number.
+    if (every) section.lineNumbers = { every, first: (number(lines["w:start"]) ?? 0) + 1, distance: number(lines["w:distance"]) || undefined, restart: lines["w:restart"] === "newSection" || lines["w:restart"] === "continuous" ? lines["w:restart"] : "newPage" };
     const start = val(element, "w:type");
     section.start = start === "continuous" || start === "evenPage" || start === "oddPage" ? start : "nextPage";
     const titlePage = on(element, "w:titlePg") === true;
@@ -301,8 +370,14 @@ class DocxReader {
     for (const element of elements(parent)) {
       switch (element.name) {
         case "w:sdt": { const content = child(element, "w:sdtContent"); if (content) yield* this.unwrapped(content); break; }
-        case "w:ins": case "w:moveTo": this.losses.add("changes"); yield* this.unwrapped(element); break;
-        case "w:del": case "w:moveFrom": this.losses.add("changes"); break;
+        case "w:ins": case "w:moveTo": case "w:del": case "w:moveFrom": {
+          // Whoever takes the elements sees the change that they are in.
+          const outer = this.change;
+          this.change = { ...outer, [element.name === "w:ins" || element.name === "w:moveTo" ? "inserted" : "deleted"]: revision(element) };
+          yield* this.unwrapped(element);
+          this.change = outer;
+          break;
+        }
         case "w:customXml": case "w:smartTag": case "w:dir": case "w:bdo": yield* this.unwrapped(element); break;
         case "mc:AlternateContent": {
           const choice = child(element, "mc:Choice") ?? child(element, "mc:Fallback");
@@ -314,23 +389,28 @@ class DocxReader {
     }
   }
 
-  /** Paragraphs whose end was deleted: their text belongs to the next one. */
-  private joins = new WeakSet<Paragraph>();
-
   private blocks(parent: XmlElement, part: Part): Block[] {
     const blocks: Block[] = [];
+    const waiting = this.waiting;
+    this.waiting = [];
     for (const element of this.unwrapped(parent)) this.block(element, part, blocks);
+    this.waiting = waiting;
     return blocks;
   }
+
+  /** Marks of comments between two paragraphs. */
+  private waiting: Inline[] = [];
 
   private block(element: XmlElement, part: Part, out: Block[]) {
     if (element.name === "w:p") {
       const paragraph = this.paragraph(element, part);
-      const previous = out[out.length - 1];
-      if (previous?.type === "paragraph" && this.joins.has(previous)) paragraph.children.unshift(...(out.pop() as Paragraph).children);
-      const mark = child(child(element, "w:pPr"), "w:rPr");
-      if (child(mark, "w:del") || child(mark, "w:moveFrom")) { this.joins.add(paragraph); this.losses.add("changes"); }
+      paragraph.children.unshift(...this.waiting.splice(0));
       out.push(paragraph);
+    }
+    else if (element.name === "w:commentRangeStart") this.waiting.push(...this.commentMarks(element));
+    else if (element.name === "w:commentRangeEnd") {
+      const last = out[out.length - 1];
+      (last?.type === "paragraph" ? last.children : this.waiting).push(...this.commentMarks(element));
     }
     else if (element.name === "w:tbl") out.push(this.table(element, part));
     else if (element.name === "w:altChunk") this.losses.add("objects");
@@ -341,8 +421,12 @@ class DocxReader {
     const block: Paragraph = {
       type: "paragraph", style: val(properties, "w:pStyle") ?? this.defaultStyle, props: this.paraProps(properties), children: [],
     };
-    const mark = this.charProps(child(properties, "w:rPr"));
+    const end = child(properties, "w:rPr");
+    const mark = this.charProps(end);
     if (Object.keys(mark).length) block.mark = mark;
+    const [inserted, deleted] = [child(end, "w:ins") ?? child(end, "w:moveTo"), child(end, "w:del") ?? child(end, "w:moveFrom")];
+    if (inserted) block.inserted = revision(inserted);
+    if (deleted) block.deleted = revision(deleted);
     this.inlines(element, part, block.children, { stack: [] });
     return block;
   }
@@ -353,48 +437,52 @@ class DocxReader {
       const field = fields.stack[fields.stack.length - 1];
       return field ? (field.result ? field.out : null) : out;
     };
+    // Links are not tracked themselves, and their text already is.
+    const add = (...items: Inline[]) => {
+      target()?.push(...items.map((item) => item.type === "link" || item.type === "comment" ? item : { ...this.change, ...item }));
+    };
     for (const element of this.unwrapped(parent)) {
       switch (element.name) {
-        case "w:r": this.run(element, part, fields, target); break;
+        case "w:r": this.run(element, part, fields, add); break;
         case "w:hyperlink": {
           const children: Inline[] = [];
           this.inlines(element, part, children, { stack: [] });
           const link = part.relations.get(element.attrs["r:id"] ?? "");
           if (link?.external) {
             const anchor = element.attrs["w:anchor"];
-            target()?.push({ type: "link", href: anchor ? `${link.target}#${anchor}` : link.target, children });
-          } else target()?.push(...children);
+            add({ type: "link", href: anchor ? `${link.target}#${anchor}` : link.target, children });
+          } else add(...children);
           break;
         }
         case "w:fldSimple": {
           const children: Inline[] = [];
           this.inlines(element, part, children, { stack: [] });
-          target()?.push(...fieldResult(element.attrs["w:instr"] ?? "", children));
+          add(...fieldResult(element.attrs["w:instr"] ?? "", children));
           break;
         }
         case "m:oMath": case "m:oMathPara": {
           this.losses.add("equations");
           const text = descendants(element, "m:t").map(textOf).join("");
-          if (text) target()?.push({ type: "text", text, props: {} });
+          if (text) add({ type: "text", text, props: {} });
           break;
         }
-        case "w:commentRangeStart": this.losses.add("comments"); break;
+        case "w:commentRangeStart": case "w:commentRangeEnd": (target() ?? out).push(...this.commentMarks(element)); break;
       }
     }
   }
 
-  private run(element: XmlElement, part: Part, fields: { stack: Field[] }, target: () => Inline[] | null) {
+  private run(element: XmlElement, part: Part, fields: { stack: Field[] }, add: (...items: Inline[]) => void) {
     const properties = child(element, "w:rPr");
     const props = this.charProps(properties);
     const style = val(properties, "w:rStyle");
-    const text = (value: string, own = props) => target()?.push({ type: "text", text: value, props: own, style });
+    const text = (value: string, own = props) => add({ type: "text", text: value, props: own, style });
     for (const item of this.unwrapped(element)) {
       switch (item.name) {
-        case "w:t": text(textOf(item)); break;
-        case "w:tab": case "w:ptab": target()?.push({ type: "tab", props }); break;
+        case "w:t": case "w:delText": text(textOf(item)); break;
+        case "w:tab": case "w:ptab": add({ type: "tab", props }); break;
         case "w:br": case "w:cr": {
           const kind = item.attrs["w:type"];
-          target()?.push({ type: "break", kind: kind === "page" || kind === "column" ? kind : "line" });
+          add({ type: "break", kind: kind === "page" || kind === "column" ? kind : "line" });
           break;
         }
         case "w:noBreakHyphen": text("\u2011"); break;
@@ -402,32 +490,37 @@ class DocxReader {
         case "w:sym": text(String.fromCodePoint(parseInt(item.attrs["w:char"] ?? "20", 16) || 32), { ...props, font: item.attrs["w:font"] ?? props.font }); break;
         case "w:fldChar": {
           const type = item.attrs["w:fldCharType"];
-          if (type === "begin") fields.stack.push({ code: "", result: false, out: [] });
+          if (type === "begin") fields.stack.push({ code: "", result: false, deleted: !!this.change.deleted, out: [] });
           else if (type === "separate") { const field = fields.stack[fields.stack.length - 1]; if (field) field.result = true; }
           else if (type === "end") {
             const field = fields.stack.pop();
-            if (field) (target() ?? []).push(...fieldResult(field.code, field.out, props));
+            if (field) add(...fieldResult(field.code, field.out, props));
           }
           break;
         }
-        case "w:instrText": { const field = fields.stack[fields.stack.length - 1]; if (field) field.code += textOf(item); break; }
+        case "w:instrText": case "w:delInstrText": {
+          const field = fields.stack[fields.stack.length - 1];
+          // Of a code that was only changed, the new one counts.
+          if (field && (field.deleted || !this.change.deleted)) field.code += textOf(item);
+          break;
+        }
         case "w:footnoteReference": case "w:endnoteReference": {
           const kind = item.name === "w:footnoteReference" ? "footnote" : "endnote";
           const note = this.notes[kind].get(item.attrs["w:id"] ?? "");
-          if (note) target()?.push({ type: "note", kind, blocks: trimNote(this.blocks(note, this.noteParts[kind]!)) });
+          if (note) add({ type: "note", kind, blocks: this.within({}, () => trimNote(this.blocks(note, this.noteParts[kind]!))) });
           break;
         }
-        case "w:commentReference": this.losses.add("comments"); break;
+        case "w:commentReference": add(...this.commentMarks(item)); break;
         case "w:drawing": {
           for (const place of elements(item)) {
             const drawing = this.drawing(place, part);
-            if (drawing) target()?.push(drawing);
+            if (drawing) add(drawing);
           }
           break;
         }
         case "w:pict": case "w:object": {
           const shape = this.oldShape(item, part);
-          if (shape) target()?.push(shape); else this.losses.add("objects");
+          if (shape) add(shape); else this.losses.add("objects");
           break;
         }
       }
@@ -452,7 +545,7 @@ class DocxReader {
       const shape = descendants(data, "wps:spPr")[0];
       const paint = (parent: XmlElement | undefined) => color(child(child(parent, "a:solidFill"), "a:srgbClr")?.attrs.val);
       const line = child(shape, "a:ln");
-      return { type: "textbox", width, height, blocks: this.blocks(content, part), float, background: paint(shape),
+      return { type: "textbox", width, height, blocks: this.within({}, () => this.blocks(content, part)), float, background: paint(shape),
         border: child(line, "a:noFill") ? undefined : paint(line) ?? (line ? "000000" : undefined) };
     }
     this.losses.add(descendants(data, "c:chart").length ? "charts" : "objects");
@@ -475,7 +568,7 @@ class DocxReader {
       return image && { type: "image", image, width, height };
     }
     const content = descendants(element, "w:txbxContent")[0];
-    return content ? { type: "textbox", width, height, blocks: this.blocks(content, part) } : null;
+    return content ? { type: "textbox", width, height, blocks: this.within({}, () => this.blocks(content, part)) } : null;
   }
 
   private image(path: string | undefined): ImageData | null {
@@ -525,7 +618,8 @@ class DocxReader {
           blocks: this.blocks(item, part),
         });
       }
-      if (cells.length) table.rows.push({ header: on(about, "w:tblHeader") || undefined, height: number(val(about, "w:trHeight")), cells });
+      const [inserted, deleted] = [child(about, "w:ins"), child(about, "w:del")];
+      if (cells.length) table.rows.push({ inserted: inserted && revision(inserted), deleted: deleted && revision(deleted), header: on(about, "w:tblHeader") || undefined, height: number(val(about, "w:trHeight")), cells });
     }
     const count = Math.max(1, ...table.rows.map((row) => row.cells.reduce((sum, cell) => sum + cell.span, 0)));
     while (table.columns.length < count) table.columns.push(1000);

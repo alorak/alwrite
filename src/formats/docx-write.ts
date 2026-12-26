@@ -2,9 +2,10 @@
 
 import { imageExtension, zip } from "./bytes";
 import type {
-  Block, Border, Borders, CharProps, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Paragraph,
-  ParaProps, Section, Table,
+  Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Paragraph,
+  ParaProps, Revision, Section, Table, Tracked,
 } from "./model";
+import { sameRevision } from "./model";
 import { XML_HEAD, escapeXml, tag } from "./xml";
 
 const NS = {
@@ -15,6 +16,9 @@ const NS = {
   "xmlns:pic": "http://schemas.openxmlformats.org/drawingml/2006/picture",
   "xmlns:mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
   "xmlns:wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+  "xmlns:w14": "http://schemas.microsoft.com/office/word/2010/wordml",
+  "xmlns:w15": "http://schemas.microsoft.com/office/word/2012/wordml",
+  "mc:Ignorable": "w14 w15",
 };
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 const PACKAGE = "http://schemas.openxmlformats.org/package/2006/";
@@ -35,7 +39,7 @@ class Part {
   readonly relations: string[] = [];
   relate(type: string, target: string, external = false): string {
     const id = `rId${this.relations.length + 1}`;
-    this.relations.push(tag("Relationship", { Id: id, Type: REL + type, Target: target, TargetMode: external ? "External" : undefined }));
+    this.relations.push(tag("Relationship", { Id: id, Type: type.includes(":") ? type : REL + type, Target: target, TargetMode: external ? "External" : undefined }));
     return id;
   }
 }
@@ -48,6 +52,10 @@ class DocxWriter {
   private readonly notes = { footnote: [] as string[], endnote: [] as string[] };
   private readonly noteParts = { footnote: new Part(), endnote: new Part() };
   private shapeId = 0;
+  private changeId = 0;
+  /** Comments that the text refers to. Headers and footers cannot have any. */
+  private readonly commented = new Set<number>();
+  private inHeader = false;
 
   constructor(private readonly model: DocModel) {}
 
@@ -83,6 +91,7 @@ class DocxWriter {
       this.part(`word/${kind}s.xml`, `${kind}s`, tag(`w:${kind}s`, NS, separator(-1, "separator", "w:separator"),
         separator(0, "continuationSeparator", "w:continuationSeparator"), ...this.notes[kind]), this.noteParts[kind]);
     }
+    this.comments(main);
     this.part("word/document.xml", "document.main", tag("w:document", NS, tag("w:body", null, body)), main);
     this.add("word/settings.xml", "settings", this.settings());
 
@@ -158,7 +167,7 @@ class DocxWriter {
     const even = this.model.sections.some((section) => section.header.even || section.footer.even);
     const separators = (kind: "footnote" | "endnote") => this.notes[kind].length > 0
       && tag(`w:${kind}Pr`, null, tag(`w:${kind}`, { "w:id": -1 }), tag(`w:${kind}`, { "w:id": 0 }));
-    return tag("w:settings", { "xmlns:w": NS["xmlns:w"] }, even && tag("w:evenAndOddHeaders"), tag("w:defaultTabStop", { "w:val": 708 }),
+    return tag("w:settings", { "xmlns:w": NS["xmlns:w"] }, this.model.tracking && tag("w:trackRevisions"), tag("w:defaultTabStop", { "w:val": 708 }), even && tag("w:evenAndOddHeaders"),
       separators("footnote"), separators("endnote"),
       tag("w:compat", null, tag("w:compatSetting", { "w:name": "compatibilityMode", "w:uri": "http://schemas.microsoft.com/office/word", "w:val": 15 })));
   }
@@ -175,15 +184,19 @@ class DocxWriter {
         if (!blocks) continue;
         const part = new Part();
         const name = `${area}${index + 1}${kind === "default" ? "" : kind}.xml`;
+        this.inHeader = true;
         this.part(`word/${name}`, area, tag(area === "header" ? "w:hdr" : "w:ftr", NS, this.blocks(blocks, part, true)), part);
+        this.inHeader = false;
         references.push(tag(`w:${area}Reference`, { "w:type": kind, "r:id": main.relate(area, name) }));
       }
     }
+    const lines = section.lineNumbers;
     return tag("w:sectPr", null, ...references,
       tag("w:type", { "w:val": section.start }),
       tag("w:pgSz", { "w:w": section.width, "w:h": section.height, "w:orient": section.width > section.height ? "landscape" : undefined }),
       tag("w:pgMar", { "w:top": section.top, "w:right": section.right, "w:bottom": section.bottom, "w:left": section.left,
         "w:header": section.headerDistance, "w:footer": section.footerDistance, "w:gutter": 0 }),
+      lines && tag("w:lnNumType", { "w:countBy": lines.every, "w:start": lines.first > 1 ? lines.first - 1 : undefined, "w:distance": lines.distance, "w:restart": lines.restart }),
       tag("w:cols", { "w:num": section.columns > 1 ? section.columns : undefined, "w:space": section.columnGap }),
       (section.header.first || section.footer.first) && tag("w:titlePg"));
   }
@@ -205,7 +218,7 @@ class DocxWriter {
 
   private paragraph(block: Paragraph, part: Part, section?: string): string {
     const properties = (block.style ? tag("w:pStyle", { "w:val": block.style }) : "") + paraProps(block.props)
-      + optional("w:rPr", block.mark ? charProps(block.mark) : "") + (section ?? "");
+      + optional("w:rPr", this.changes(block) + (block.mark ? charProps(block.mark) : "")) + (section ?? "");
     return tag("w:p", null, optional("w:pPr", properties), this.inlines(block.children, part));
   }
 
@@ -223,7 +236,7 @@ class DocxWriter {
         let column = 0;
         return tag("w:tr", null,
           optional("w:trPr", (row.height ? tag("w:trHeight", { "w:val": row.height, "w:hRule": "atLeast" }) : "")
-            + (row.header ? tag("w:tblHeader") : "")),
+            + (row.header ? tag("w:tblHeader") : "") + this.changes(row)),
           ...row.cells.map((cell) => {
             const grid = table.columns.slice(column, column += cell.span).reduce((sum, width) => sum + width, 0);
             return tag("w:tc", null,
@@ -240,21 +253,71 @@ class DocxWriter {
   }
 
   private inlines(items: Inline[], part: Part): string {
-    return items.map((item) => this.inline(item, part)).join("");
+    let out = "";
+    for (let i = 0; i < items.length;) {
+      const { inserted, deleted, type } = items[i]!;
+      let text = this.inline(items[i++]!, part);
+      if (type === "link" || type === "comment" || (!inserted && !deleted)) { out += text; continue; }
+      // Neighbours with the same change belong together.
+      for (; i < items.length; i++) {
+        const next = items[i]!;
+        if (next.type === "link" || next.type === "comment" || !sameRevision(next.inserted, inserted) || !sameRevision(next.deleted, deleted)) break;
+        text += this.inline(next, part);
+      }
+      if (deleted) text = tag("w:del", this.change(deleted), text);
+      out += inserted ? tag("w:ins", this.change(inserted), text) : text;
+    }
+    return out;
+  }
+
+  private change(revision: Revision) {
+    return { "w:id": 10000 + ++this.changeId, "w:author": revision.author, "w:date": revision.date && `${revision.date}Z` };
+  }
+
+  /** The change of something that has no text around which it could go. */
+  private changes({ inserted, deleted }: Tracked): string {
+    return (inserted ? tag("w:ins", this.change(inserted)) : "") + (deleted ? tag("w:del", this.change(deleted)) : "");
+  }
+
+  private comments(main: Part) {
+    const comments = (this.model.comments ?? []).filter((comment) => this.commented.has(comment.id));
+    if (!comments.length) return;
+    const part = new Part();
+    const paraId = (id: number) => (0x10000000 + id).toString(16).toUpperCase();
+    const write = (comment: Comment) => {
+      const body = this.blocks(comment.blocks, part, true);
+      // The last paragraph stands for the whole comment, wherever others refer to it.
+      const last = body.lastIndexOf("<w:p>") > body.lastIndexOf("<w:p/>") ? body.lastIndexOf("<w:p>") : body.lastIndexOf("<w:p/>");
+      return tag("w:comment", { "w:id": comment.id, "w:author": comment.author, "w:date": comment.date && `${comment.date}Z`,
+        "w:initials": comment.initials ?? initials(comment.author) },
+      `${body.slice(0, last)}<w:p w14:paraId="${paraId(comment.id)}"${body.slice(last + 4)}`);
+    };
+    main.relate("comments", "comments.xml");
+    this.part("word/comments.xml", "comments", tag("w:comments", NS, ...comments.map(write)), part);
+    main.relate("http://schemas.microsoft.com/office/2011/relationships/commentsExtended", "commentsExtended.xml");
+    this.add("word/commentsExtended.xml", "commentsExtended", tag("w15:commentsEx", NS, ...comments.map((comment) => tag("w15:commentEx", {
+      "w15:paraId": paraId(comment.id), "w15:done": comment.resolved ? 1 : 0,
+      "w15:paraIdParent": comment.parent !== undefined && this.commented.has(comment.parent) ? paraId(comment.parent) : undefined,
+    }))));
   }
 
   private inline(item: Inline, part: Part): string {
     switch (item.type) {
       case "text":
-        return run(item.text.split("\n").map(text).map((value) => value && tag("w:t", { "xml:space": "preserve" }, value)).join(tag("w:br")),
+        return run(item.text.split("\n").map(text).map((value) => value && tag(item.deleted ? "w:delText" : "w:t", { "xml:space": "preserve" }, value)).join(tag("w:br")),
           item.props, item.style);
       case "tab": return run(tag("w:tab"), item.props);
       case "break": return run(tag("w:br", { "w:type": item.kind === "line" ? undefined : item.kind }));
       case "field": {
         const mark = (type: string) => run(tag("w:fldChar", { "w:fldCharType": type }), item.props);
-        return mark("begin") + run(tag("w:instrText", { "xml:space": "preserve" }, ` ${item.kind} `), item.props) + mark("separate")
-          + run(tag("w:t", null, text(item.text || "1")), item.props) + mark("end");
+        return mark("begin") + run(tag(item.deleted ? "w:delInstrText" : "w:instrText", { "xml:space": "preserve" }, ` ${item.kind} `), item.props) + mark("separate")
+          + run(tag(item.deleted ? "w:delText" : "w:t", null, text(item.text || "1")), item.props) + mark("end");
       }
+      case "comment":
+        if (this.inHeader || !this.model.comments?.some((comment) => comment.id === item.id)) return "";
+        if (item.at === "start") return tag("w:commentRangeStart", { "w:id": item.id });
+        this.commented.add(item.id);
+        return tag("w:commentRangeEnd", { "w:id": item.id }) + tag("w:r", null, tag("w:commentReference", { "w:id": item.id }));
       case "link":
         return tag("w:hyperlink", { "r:id": part.relate("hyperlink", item.href, true) }, this.inlines(item.children, part));
       case "note": {
@@ -329,6 +392,8 @@ const SPACER = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:li
 
 const text = escapeXml;
 
+const initials = (name: string) => name.split(/\s+/).map((word) => [...word][0] ?? "").join("").slice(0, 9);
+
 const optional = (name: string, body: string) => body ? tag(name, null, body) : "";
 
 const run = (content: string, props?: CharProps, style?: string) => content
@@ -342,7 +407,7 @@ function charProps(props: CharProps): string {
   return [
     props.font && tag("w:rFonts", { "w:ascii": props.font, "w:hAnsi": props.font, "w:eastAsia": props.font, "w:cs": props.font }),
     flag("w:b", props.bold), flag("w:i", props.italic), flag("w:caps", props.caps), flag("w:smallCaps", props.smallCaps),
-    flag("w:strike", props.strike), flag("w:vanish", props.hidden),
+    flag("w:strike", props.strike), flag("w:outline", props.outline), flag("w:shadow", props.shadow), flag("w:emboss", props.emboss), flag("w:imprint", props.imprint), flag("w:vanish", props.hidden),
     props.color && tag("w:color", { "w:val": props.color }),
     props.size && tag("w:sz", { "w:val": Math.round(props.size) }) + tag("w:szCs", { "w:val": Math.round(props.size) }),
     props.underline && tag("w:u", { "w:val": props.underline }),
@@ -364,6 +429,7 @@ function paraProps(props: ParaProps): string {
   return [
     flag("w:keepNext", props.keepNext), flag("w:keepLines", props.keepLines), flag("w:pageBreakBefore", props.pageBreakBefore),
     props.list !== undefined && tag("w:numPr", null, tag("w:ilvl", { "w:val": props.level ?? 0 }), tag("w:numId", { "w:val": props.list })),
+    flag("w:suppressLineNumbers", props.unnumbered),
     optional("w:pBdr", borders(props.borders && { ...props.borders, insideH: undefined, insideV: undefined })),
     props.background && shade(props.background),
     props.tabs?.length && tag("w:tabs", null, ...props.tabs.map((stop) => tag("w:tab", {

@@ -5,16 +5,16 @@ import { isOldWord, readOldDoc } from "./doc-old";
 import type { Streams } from "./ole";
 import { find, firstImage, records, shapeProperties } from "./escher";
 import {
-  A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type DocModel,
-  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Row,
-  type Section, type Style, type Table,
+  A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
+  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Row,
+  type Section, type Style, type Table, type Tracked, type LineNumbers,
 } from "./model";
 
 // Pairs of offset and size in the file information block.
 const enum Fc {
-  Stshf = 1, FootnoteRef = 2, FootnoteText = 3, Sections = 6, Headers = 11, CharPages = 12, ParaPages = 13, Fonts = 15,
-  Clx = 33, Shapes = 40, HeaderShapes = 41, EndnoteRef = 46, EndnoteText = 47, Drawings = 50, TextBoxes = 56,
-  HeaderTextBoxes = 58, Lists = 73, ListOverrides = 74,
+  Stshf = 1, FootnoteRef = 2, FootnoteText = 3, CommentRef = 4, CommentText = 5, Sections = 6, Headers = 11, CharPages = 12, ParaPages = 13, Fonts = 15,
+  Properties = 31, Clx = 33, CommentAuthors = 36, CommentRanges = 37, CommentStarts = 42, CommentEnds = 43, Shapes = 40, HeaderShapes = 41, EndnoteRef = 46, EndnoteText = 47, Drawings = 50, Authors = 51, TextBoxes = 56,
+  HeaderTextBoxes = 58, Lists = 73, ListOverrides = 74, CommentDetails = 112,
 }
 
 const CP1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
@@ -68,7 +68,13 @@ interface CharState extends CharProps {
   special?: boolean;
   picture?: number;
   symbol?: { font: number; char: number };
+  inserted?: boolean;
   deleted?: boolean;
+  /** Index of the author and packed date of either change. */
+  insertedBy?: number;
+  insertedAt?: number;
+  deletedBy?: number;
+  deletedAt?: number;
   formData?: boolean;
 }
 
@@ -92,12 +98,20 @@ interface ParaState extends ParaProps {
 }
 
 /** A paragraph while the tables are still being put together. */
-/** `joins`: its end was deleted, so its text belongs to the next paragraph. */
-interface Item { state: ParaState; block: Paragraph; joins?: boolean; cellEnd: boolean }
+interface Item { state: ParaState; block: Paragraph; cellEnd: boolean }
 
 interface Piece { start: number; end: number; fc: number; wide: boolean; prm: number }
 interface Run { from: number; to: number; at: number; size: number }
 interface RawStyle { name: string; sti: number; kind: number; base: number; next: number; para?: [number, number]; char?: [number, number] }
+
+/** A date in 32 bits [MS-DOC 2.9.70]: local time, without seconds. */
+function packedDate(value: number | undefined): string | undefined {
+  if (!value) return undefined;
+  const [minute, hour, day, month, year] = [value & 63, (value >> 6) & 31, (value >> 11) & 31, (value >> 16) & 15, 1900 + ((value >> 20) & 511)];
+  if (minute > 59 || hour > 23 || !day || !month || month > 12) return undefined;
+  const two = (part: number) => String(part).padStart(2, "0");
+  return `${year}-${two(month)}-${two(day)}T${two(hour)}:${two(minute)}:00`;
+}
 
 const colorRef = (data: Reader, at: number) => data.u8(at + 3) === 0xff ? "auto"
   : [0, 1, 2].map((i) => data.u8(at + i).toString(16).padStart(2, "0")).join("").toUpperCase();
@@ -178,7 +192,9 @@ class DocReader {
     this.optional(() => this.readStyles(), "formatting");
     this.optional(() => this.readLists(), "formatting");
     this.optional(() => this.readDrawings(), "images");
-    if (this.counts.comments) this.losses.add("comments");
+    this.optional(() => this.readAuthors());
+    this.optional(() => this.readComments());
+    if (this.counts.comments && !this.comments.length) this.losses.add("comments");
     const sections = this.readSections();
     this.optional(() => this.readHeaders(sections));
     return {
@@ -187,6 +203,8 @@ class DocReader {
       lists: this.lists,
       fontFamilies: this.families,
       sections,
+      comments: this.comments,
+      tracking: this.tracking,
       losses: this.losses,
     };
   }
@@ -297,6 +315,85 @@ class DocReader {
       this.prmCache.set(prm, change);
     }
     return change;
+  }
+
+  // ---- Comments and changes ------------------------------------------------
+
+  private readonly authors: string[] = [];
+  private readonly comments: Comment[] = [];
+  private tracking = false;
+  /** What of the comments stands in front of a character. */
+  private readonly marks = new Map<number, Inline[]>();
+
+  private readAuthors() {
+    const [properties, length] = this.fc(Fc.Properties);
+    if (length > 6) this.tracking = (this.table.u8(properties + 5) & 0x80) !== 0;
+    const [at, size] = this.fc(Fc.Authors);
+    if (size < 6 || this.table.u16(at) !== 0xffff) return;
+    const extra = this.table.u16(at + 4);
+    let next = at + 6;
+    for (let i = this.table.u16(at + 2); i > 0 && next + 2 <= at + size; i--) {
+      const count = this.table.u16(next);
+      this.authors.push(this.table.utf16(next + 2, count));
+      next += 2 + 2 * count + extra;
+    }
+  }
+
+  private revision(author: number | undefined, date: number | undefined): Revision {
+    return { author: this.authors[author ?? 0] ?? "", date: packedDate(date) };
+  }
+
+  private tracked(state: CharState): Tracked {
+    return {
+      ...(state.inserted ? { inserted: this.revision(state.insertedBy, state.insertedAt) } : {}),
+      ...(state.deleted ? { deleted: this.revision(state.deletedBy, state.deletedAt) } : {}),
+    };
+  }
+
+  private readComments() {
+    const { positions, records: found } = this.plc(Fc.CommentRef, 30);
+    if (!found.length) return;
+    const names: string[] = [];
+    const [owners, ownersSize] = this.fc(Fc.CommentAuthors);
+    for (let at = owners; at + 2 <= owners + ownersSize;) {
+      const count = this.table.u16(at);
+      names.push(this.table.utf16(at + 2, count));
+      at += 2 + 2 * count;
+    }
+    // The commented text is a bookmark that a number leads to.
+    const ranges = new Map<number, [number, number]>();
+    this.optional(() => {
+      const [at, size] = this.fc(Fc.CommentRanges);
+      const starts = this.plc(Fc.CommentStarts, 4);
+      const ends = this.plc(Fc.CommentEnds, 0);
+      const count = size >= 6 ? Math.min(this.table.u16(at + 2), starts.records.length) : 0;
+      for (let i = 0; i < count; i++) {
+        const tag = this.table.s32(at + 6 + 12 * i + 4); // Every entry has an empty name and ten more bytes.
+        ranges.set(tag, [starts.positions[i]!, ends.positions[this.table.u16(starts.records[i]!)] ?? -1]);
+      }
+    });
+    const base = this.counts.main + this.counts.footnotes + this.counts.headers;
+    const [texts, textsSize] = this.fc(Fc.CommentText);
+    const [details, detailsSize] = this.fc(Fc.CommentDetails);
+    const put = (cp: number, item: Inline) => this.marks.set(cp, [...this.marks.get(cp) ?? [], item]);
+    found.forEach((record, i) => {
+      if (4 * i + 8 > textsSize) return;
+      const comment: Comment = {
+        id: i, author: names[this.table.u16(record + 20)] ?? "", initials: this.table.utf16(record + 2, Math.min(9, this.table.u16(record))) || undefined,
+        blocks: this.story(base + this.table.u32(texts + 4 * i), base + this.table.u32(texts + 4 * i + 4)),
+      };
+      const detail = details + 18 * i;
+      if (18 * i + 18 <= detailsSize) {
+        comment.date = packedDate(this.table.u32(detail));
+        const parent = i + this.table.s32(detail + 10);
+        if (this.table.u32(detail + 6) > 0 && parent !== i && found[parent] !== undefined) comment.parent = parent;
+      }
+      this.comments.push(comment);
+      const reference = positions[i]!;
+      const [from, to] = ranges.get(this.table.s32(record + 26)) ?? [reference, reference];
+      put(from >= 0 && from <= reference && to >= from ? from : reference, { type: "comment", id: i, at: "start" });
+      put(reference, { type: "comment", id: i, at: "end" });
+    });
   }
 
   // ---- Styles, fonts and lists -----------------------------------------------
@@ -486,7 +583,7 @@ class DocReader {
   private applyChar(state: CharState, style: CharState, data: Reader, at: number, size: number) {
     for (const sprm of sprms(data, at, size)) {
       const byte = () => data.u8(sprm.at);
-      const toggle = (key: "bold" | "italic" | "strike" | "smallCaps" | "caps" | "hidden") => {
+      const toggle = (key: "bold" | "italic" | "strike" | "smallCaps" | "caps" | "hidden" | "outline" | "shadow" | "emboss" | "imprint") => {
         const value = byte();
         state[key] = value === 0x80 ? style[key] : value === 0x81 ? !style[key] : value !== 0;
       };
@@ -494,6 +591,10 @@ class DocReader {
         case 0x0835: toggle("bold"); break;
         case 0x0836: toggle("italic"); break;
         case 0x0837: case 0x2a53: toggle("strike"); break;
+        case 0x0838: toggle("outline"); break;
+        case 0x0839: toggle("shadow"); break;
+        case 0x0854: toggle("imprint"); break;
+        case 0x0858: toggle("emboss"); break;
         case 0x083a: toggle("smallCaps"); break;
         case 0x083b: toggle("caps"); break;
         case 0x083c: toggle("hidden"); break;
@@ -516,7 +617,11 @@ class DocReader {
         case 0x6a03: state.picture = data.u32(sprm.at); state.special = true; break;
         case 0x6a09: state.symbol = { font: data.u16(sprm.at), char: data.u16(sprm.at + 2) }; break;
         case 0x0800: state.deleted = byte() !== 0; break;
-        case 0x0801: if (byte()) this.losses.add("changes"); break;
+        case 0x0801: state.inserted = byte() !== 0; break;
+        case 0x4804: state.insertedBy = data.u16(sprm.at); break;
+        case 0x6805: state.insertedAt = data.u32(sprm.at); break;
+        case 0x4863: state.deletedBy = data.u16(sprm.at); break;
+        case 0x6864: state.deletedAt = data.u32(sprm.at); break;
         case 0x0806: state.formData = byte() !== 0; break;
       }
     }
@@ -573,6 +678,7 @@ class DocReader {
         case 0x2405: state.keepLines = byte() !== 0; break;
         case 0x2406: state.keepNext = byte() !== 0; break;
         case 0x2407: state.pageBreakBefore = byte() !== 0; break;
+        case 0x240c: state.unnumbered = byte() !== 0; break;
         case 0x246d: state.contextualSpacing = byte() !== 0; break;
         case 0x260a: state.level = byte(); break;
         case 0x460b: { const list = data.u16(sprm.at); state.list = list >= 2047 ? 0 : list; break; }
@@ -689,7 +795,8 @@ class DocReader {
 
   // ---- State to model ------------------------------------------------------
 
-  private stateToChar({ style: _, special: _s, picture: _p, symbol: _y, deleted: _d, formData: _e, ...props }: CharState): CharProps {
+  private stateToChar({ style: _, special: _s, picture: _p, symbol: _y, formData: _e, inserted: _i, deleted: _d, insertedBy: _1, insertedAt: _2,
+    deletedBy: _3, deletedAt: _4, ...props }: CharState): CharProps {
     return props;
   }
 
@@ -712,13 +819,10 @@ class DocReader {
       while (end < to && this.text[end] !== "\r" && this.text[end] !== "\x07" && !(this.text[end] === "\x0c" && end === to - 1)) end++;
       const state = this.paragraphState(Math.min(end, to - 1));
       const block = this.paragraph(start, end, state, header, flow);
-      const previous = paragraphs[paragraphs.length - 1];
-      if (previous?.joins) {
-        block.children.unshift(...previous.block.children);
-        paragraphs.pop();
-      }
-      const joins = this.text[end] === "\r" && end + 1 < to && this.charState(end, state.style)[0].deleted;
-      paragraphs.push({ state, block, joins, cellEnd: this.text[end] === "\x07" });
+      // The end of a cell cannot be deleted by itself, but the one of a row stands for the row.
+      const counts = this.text[end] === "\r" ? end + 1 < to : this.text[end] === "\x07" && (state.rowEnd || state.innerRowEnd);
+      if (counts) Object.assign(block, this.tracked(this.charState(end, state.style)[0]));
+      paragraphs.push({ state, block, cellEnd: this.text[end] === "\x07" });
       start = end + 1;
     }
     return this.assemble(paragraphs, 1);
@@ -739,7 +843,7 @@ class DocReader {
 
   private assemble(items: Item[], depth: number): Block[] {
     const blocks: Block[] = [];
-    let table: { rows: { layout: TableRow; cells: Block[][] }[] } | null = null;
+    let table: { rows: { layout: TableRow; change: Tracked; cells: Block[][] }[] } | null = null;
     let cells: Block[][] = [];
     let cell: Item[] = [];
     const depthOf = (state: ParaState) => state.depth ?? (state.inTable ? 1 : 0);
@@ -762,7 +866,11 @@ class DocReader {
       table ??= { rows: [] };
       const own = depthOf(state) === depth;
       if (own && (depth === 1 ? state.rowEnd : state.innerRowEnd)) {
-        table.rows.push({ layout: state.row ?? { edges: [], cells: [] }, cells });
+        // Nothing shows in the end of a row, but the text of a comment may start or stop there.
+        const last = cells[cells.length - 1]?.findLast((block) => block.type === "paragraph");
+        if (last?.type === "paragraph") last.children.push(...item.block.children.filter((inline) => inline.type === "comment"));
+        const { inserted, deleted } = item.block;
+        table.rows.push({ layout: state.row ?? { edges: [], cells: [] }, change: { inserted, deleted }, cells });
         cells = [];
         cell = [];
         continue;
@@ -777,7 +885,7 @@ class DocReader {
     return blocks;
   }
 
-  private buildTable(rows: { layout: TableRow; cells: Block[][] }[]): Table {
+  private buildTable(rows: { layout: TableRow; change: Tracked; cells: Block[][] }[]): Table {
     // Rows may have different edges; the grid holds all of them.
     const near = 15;
     const edges: number[] = [];
@@ -794,8 +902,8 @@ class DocReader {
       indent: first.align && first.align !== "left" ? undefined : (first.edges[0] ?? 0) + 108 || undefined,
       borders: first.borders, rows: [],
     };
-    for (const { layout, cells } of rows) {
-      const row: Row = { header: layout.header, height: layout.height, cells: [] };
+    for (const { layout, change, cells } of rows) {
+      const row: Row = { ...change, header: layout.header, height: layout.height, cells: [] };
       cells.forEach((blocks, i) => {
         const info = layout.cells[i];
         const span = layout.edges.length > i + 1 ? Math.max(1, column(layout.edges[i + 1]!) - column(layout.edges[i]!)) : 1;
@@ -877,33 +985,36 @@ class DocReader {
       const props = difference(this.stateToChar(state), base) as CharProps;
       const style = state.style !== undefined && this.rawStyles[state.style]?.kind === 2 && this.rawStyles[state.style]!.sti !== 65
         ? this.styleId(state.style) : undefined;
+      const change = this.tracked(state);
       let text = "";
+      const add = (item: Inline) => { sink().push(item.type === "link" ? item : { ...change, ...item }); };
       const flush = () => {
         if (!text) return;
         const field = flow.stack[flow.stack.length - 1];
-        if (field && !field.result) field.code += text;
+        // Of a code that was only changed, the new one counts.
+        if (field && !field.result) field.code += state.deleted && !field.deleted ? "" : text;
         else if (field?.kind) {
-          if (!field.shown) sink().push({ type: "field", kind: field.kind, text, props });
+          if (!field.shown) add({ type: "field", kind: field.kind, text, props });
           field.shown = true;
-        } else sink().push({ type: "text", text, props, style });
+        } else add({ type: "text", text, props, style });
         text = "";
       };
-      if (state.deleted) { cp = end; this.losses.add("changes"); continue; }
-      const push = (item: Inline) => { flush(); if (flow.stack.every((field) => field.result)) sink().push(item); };
+      const push = (item: Inline) => { flush(); if (flow.stack.every((field) => field.result)) add(item); };
       for (; cp < end; cp++) {
         const char = this.text[cp]!;
         const code = char.charCodeAt(0);
+        if (this.marks.size && this.marks.has(cp)) { flush(); this.takeMarks(cp, out); }
         if (state.symbol && (char === "(" || state.special)) {
           flush();
           const font = this.fonts[state.symbol.font];
-          sink().push({ type: "text", text: String.fromCharCode(state.symbol.char), props: { ...props, font } });
+          add({ type: "text", text: String.fromCharCode(state.symbol.char), props: { ...props, font } });
         } else if (code >= 0x20) {
           text += char;
         } else switch (code) {
           case 0x01: if (state.special) this.optional(() => {
             if (state.formData) {
               const box = this.checkBox(state.picture, flow.stack[flow.stack.length - 1]?.code ?? "");
-              if (box) sink().push({ type: "text", text: box, props });
+              if (box) add({ type: "text", text: box, props });
               return;
             }
             const image = this.picture(state.picture);
@@ -915,7 +1026,7 @@ class DocReader {
           case 0x0b: push({ type: "break", kind: "line" }); break;
           case 0x0c: push({ type: "break", kind: "page" }); break;
           case 0x0e: push({ type: "break", kind: "column" }); break;
-          case 0x13: flush(); flow.stack.push({ code: "", result: false }); break;
+          case 0x13: flush(); flow.stack.push({ code: "", result: false, deleted: state.deleted }); break;
           case 0x14: {
             flush();
             const field = flow.stack[flow.stack.length - 1];
@@ -929,6 +1040,12 @@ class DocReader {
       }
       flush();
     }
+    this.takeMarks(to, out);
+  }
+
+  private takeMarks(cp: number, out: Inline[]) {
+    out.push(...this.marks.get(cp) ?? []);
+    this.marks.delete(cp);
   }
 
   private noteTexts: { footnote?: Map<number, number>; endnote?: Map<number, number> } = {};
@@ -1082,8 +1199,13 @@ class DocReader {
   private sectionProperties(section: Section, at: number) {
     if (at === 0xffffffff) return;
     const doc = this.doc;
+    const lines: LineNumbers = { every: 0, first: 1, restart: "newPage" };
     for (const sprm of sprms(doc, at + 2, doc.u16(at))) {
       switch (sprm.op) {
+        case 0x5015: lines.every = doc.u16(sprm.at); break;
+        case 0x3013: lines.restart = (["newPage", "newSection", "continuous"] as const)[doc.u8(sprm.at)] ?? "newPage"; break;
+        case 0x501b: lines.first = doc.u16(sprm.at) + 1; break;
+        case 0x9016: lines.distance = doc.u16(sprm.at) || undefined; break;
         case 0x3009: section.start = (["continuous", "nextPage", "nextPage", "evenPage", "oddPage"] as const)[doc.u8(sprm.at)] ?? "nextPage"; break;
         case 0x300a: if (doc.u8(sprm.at)) this.titlePages.add(section); break;
         case 0xb01f: section.width = doc.u16(sprm.at); break;
@@ -1098,6 +1220,7 @@ class DocReader {
         case 0x900c: section.columnGap = doc.u16(sprm.at); break;
       }
     }
+    if (lines.every) section.lineNumbers = lines;
   }
 
   private readHeaders(sections: Section[]) {
@@ -1113,7 +1236,7 @@ class DocReader {
       return this.story(base + from, base + Math.max(from, to - 1), true);
     };
     // Where even pages have their own header, Word says so in the document properties.
-    const facing = this.fc(31 as Fc);
+    const facing = this.fc(Fc.Properties);
     const evenPages = facing[1] > 0 && (this.table.u8(facing[0]) & 1) === 1;
     sections.forEach((section, i) => {
       const first = 6 + 6 * i;
@@ -1149,7 +1272,7 @@ function boxColors(properties: Map<number, number>): { border?: string; backgrou
 }
 
 interface FieldFlow {
-  stack: { code: string; result: boolean; href?: string; kind?: "PAGE" | "NUMPAGES"; shown?: boolean }[];
+  stack: { code: string; result: boolean; deleted?: boolean; href?: string; kind?: "PAGE" | "NUMPAGES"; shown?: boolean }[];
 }
 
 /** What a field code means here; all others just keep their last result. */

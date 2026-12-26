@@ -1,5 +1,6 @@
 import "@docx-editor.dev/core/styles/editor.css";
 import "./styles.css";
+import "./effects";
 import { createRoot } from "react-dom/client";
 import { goBack } from "./actions";
 import { prepareEditor } from "./android";
