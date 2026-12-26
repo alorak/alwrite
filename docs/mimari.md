@@ -55,11 +55,11 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 
 Motorun ücretsiz sürümü bunları dosyada korur ama göstermez. Açık lisanslı kısmındaki bağlantı noktalarına kendi modüllerimiz takılıdır; ücretli paket kullanılmaz ve örnek alınmaz.
 
-- **Grafikler.** `read.ts` dosyada kayıtlı değerleri okur, `draw.ts` bunları şekil ve yazıya çevirir, `format.ts` sayı biçimlerini uygular, `index.ts` sonucu motora verir. Motor çizimi kırpmaz; eksenin dışında kalan kısmı `draw.ts` keser. Yüzeyler `surface.ts`, yeni Word grafikleri (`chartex`) `read-new.ts` ve `tree.ts` içindedir.
+- **Grafikler.** `read.ts` dosyada kayıtlı değerleri okur, `draw.ts` bunları şekil ve yazıya çevirir, `format.ts` sayı biçimlerini uygular, `index.ts` sonucu motora verir. Motor çizimi kırpmaz; eksenin dışında kalan kısmı `draw.ts` keser. Yüzeyler `surface.ts`, yeni Word grafikleri (`chartex`) `read-new.ts` ve `tree.ts` içindedir. Calibri yazıların genişliği `widths.ts`'ten gelir (`scripts/chart-widths.py`): motor yazı tipini sonradan ve başka bir adla yükler, sistemde Calibri de olmayabilir.
 - **Yorumlar ve değişiklikler.** Motor listeyi her tuşta ister. `review.ts` belge ağacının değişmeyen parçalarının aynı nesne kalmasına dayanır: işaretli paragraflara dokunulmadıysa önceki yanıtı verir. Metin kutuları dosyada iki kez durduğundan eski Word için olan kopya sayılmaz.
 - İzleme açıkken düzenleyici motorun öneri kipinde çalışır; ad bir kez sorulur. Belge izleme istiyor ve ad yoksa uyarı çıkar. Yazdırma ve PDF ekranda görünen hâli verir.
 - **Satır numaraları.** Motor çizmez. `line-numbers.ts` hazır sayfa düzeninden sayar ve sayıyı satıra `data-line-number` olarak yazar; görüntü CSS'ten gelir, metne girmez. Word ilk sayının bir eksiğini saklar.
-- **Yazı efektleri.** `effects.ts` motorun okuma ve çizme yerine `patch-editor.mjs` ile takılır. Yansıma WebKit'in PDF'inde siyah kutuya dönüştüğü için kâğıtta ters çevrilmiş harflerle çizilir.
+- **Yazı efektleri.** `effects.ts` motorun okuma ve çizme yerine `patch-editor.mjs` ile takılır. Yansıma WebKit'in PDF'inde siyah kutuya dönüştüğü için kâğıtta ters çevrilmiş harflerle çizilir. Bulanık gölge ve parlama, Chromium'un (Windows, Android) PDF'inde macOS Önizleme'de dolu kutu göründüğü için harflerin arkasına resim olarak konur.
 
 ### Yazdırma ve PDF
 

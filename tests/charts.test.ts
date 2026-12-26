@@ -1,4 +1,5 @@
 import { readOoxmlPart } from "@docx-editor.dev/core/store";
+import { BOLD, REGULAR } from "../src/charts/widths";
 import { describe, expect, it } from "vitest";
 import { drawChart } from "../src/charts/draw";
 import { formatNumber } from "../src/charts/format";
@@ -138,4 +139,11 @@ describe("charts since Office 2016", () => {
   });
 
   it("leaves maps to the picture in the file", () => expect(newer("regionMap", [["TR"]], [1])).toBeNull());
+});
+
+it("the widths of letters need no font", () => {
+  const width = (letter: string, table = REGULAR) => table.get(letter.codePointAt(0)!)!;
+  expect(width("a")).toBeCloseTo(0.479, 2); // As in Calibri.
+  expect(width("W", BOLD)).toBeGreaterThan(width("i", BOLD) * 3);
+  for (const letter of "ğĞıİşŞçÇöÖüÜ€–…") expect(width(letter), letter).toBeGreaterThan(0.2);
 });

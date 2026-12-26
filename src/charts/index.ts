@@ -8,6 +8,7 @@ import { drawChart } from "./draw";
 import { attribute, children, readChart, type Element, type TextStyle } from "./read";
 import { readNewChart } from "./read-new";
 import type { Point, Shape, Text } from "./shapes";
+import { BOLD, REGULAR } from "./widths";
 
 type Renderers = Parameters<typeof installDrawingRenderers>[0];
 type ChartRenderer = NonNullable<Renderers["chart"]>;
@@ -20,9 +21,13 @@ const emu = (points: readonly Point[]) => points.map(({ x, y }) => ({ x: Math.ro
 
 let canvas: CanvasRenderingContext2D | null | undefined;
 function measure(text: string, style: TextStyle): number {
+  if (/^(calibri|carlito)\b/i.test(style.font ?? "Calibri")) {
+    const widths = style.bold ? BOLD : REGULAR;
+    return [...text].reduce((sum, letter) => sum + (widths.get(letter.codePointAt(0)!) || 0.6), 0) * style.size;
+  }
   canvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (!canvas) return text.length * style.size * 0.52;
-  canvas.font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}100px ${JSON.stringify(style.font ?? "Calibri")}, Carlito, sans-serif`;
+  canvas.font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}100px ${JSON.stringify(style.font)}, sans-serif`;
   return (canvas.measureText(text).width * style.size) / 100;
 }
 

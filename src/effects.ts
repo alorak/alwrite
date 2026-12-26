@@ -144,6 +144,48 @@ function draw(style: CSSStyleDeclaration, run: Run, scale: number) {
   }
 }
 
+/**
+ * Chromium writes blurred shadows into a PDF in a way that the Preview of macOS shows as filled boxes.
+ * There they become a picture behind the letters. `page` is on the screen, `copy` goes to the printer.
+ */
+export function shadowsForPaper(page: HTMLElement, copy: HTMLElement) {
+  if (!/Chrom/.test(navigator.userAgent)) return;
+  const copies = copy.querySelectorAll<HTMLElement>(".layout-run-text");
+  page.querySelectorAll<HTMLElement>(".layout-run-text").forEach((run, index) => {
+    if (!run.style.textShadow) return;
+    const look = getComputedStyle(run);
+    const shadows = [...look.textShadow.matchAll(/((?:[a-z]+\([^)]*\)|#?\w+)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px/g)].map(([, tone, x, y, blur]) => ({ tone: tone!, x: Number(x), y: Number(y), blur: Number(blur) }));
+    if (!shadows.some((shadow) => shadow.blur > 0)) return;
+    const range = document.createRange();
+    range.selectNodeContents(run);
+    const [box, letters] = [run.getBoundingClientRect(), range.getBoundingClientRect()];
+    const around = Math.ceil(Math.max(...shadows.map(({ x, y, blur }) => Math.max(Math.abs(x), Math.abs(y)) + blur * 1.5)));
+    const [width, height] = [Math.ceil(box.width) + 2 * around, Math.ceil(box.height) + 2 * around];
+    const canvas = document.createElement("canvas");
+    const fine = 4; // About 400 dots per inch.
+    canvas.width = width * fine;
+    canvas.height = height * fine;
+    const context = canvas.getContext("2d")!;
+    context.scale(fine, fine);
+    context.font = `${look.fontStyle} ${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+    context.fontKerning = look.fontKerning as CanvasFontKerning;
+    context.letterSpacing = look.letterSpacing === "normal" ? "0px" : look.letterSpacing;
+    context.wordSpacing = look.wordSpacing;
+    const text = look.textTransform === "uppercase" ? run.textContent!.toLocaleUpperCase() : run.textContent!;
+    const base = around + letters.top - box.top + context.measureText(text).fontBoundingBoxAscent;
+    // The letters themselves stay outside the picture. Shadows know nothing of the scale.
+    const away = width * 2;
+    for (const { tone, x, y, blur } of shadows.reverse()) {
+      Object.assign(context, { shadowColor: tone, shadowBlur: blur * fine, shadowOffsetX: (x + away) * fine, shadowOffsetY: y * fine });
+      context.fillText(text, around + letters.left - box.left - away, base);
+    }
+    const target = copies[index]!;
+    Object.assign(canvas.style, { position: "absolute", left: `${-around}px`, top: `${-around}px`, width: `${width}px`, height: `${height}px`, zIndex: "-1" });
+    Object.assign(target.style, { textShadow: "none", position: target.style.position || "relative", isolation: "isolate" });
+    target.append(canvas);
+  });
+}
+
 /** In a PDF of WebKit reflections become black boxes. There, letters that fade into white paper stand in for them. */
 export function mirrorsForPaper(page: HTMLElement) {
   for (const run of page.querySelectorAll<HTMLElement>("[style*='--mirror']")) {

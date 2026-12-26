@@ -374,7 +374,7 @@ export function drawChart(chart: Chart, width: number, height: number, room: Roo
         side.step = side.axis.skip && side.cells ? side.axis.skip : Math.max(1, Math.ceil((row(style) * 0.9) / slot));
       } else {
         side.step = side.cells ? steps : Math.max(1, Math.ceil(widest / slot));
-        side.label = slot * side.step;
+        side.label = Math.max(1, slot * side.step - (side.cells ? style.size / 2 : 0)); // Names keep apart from each other.
         side.size = side.cells ? Math.min(outer.h * 0.35, row(style) * Math.max(1, ...side.marks.map((mark) => lines(mark.text, style, side.label, measure)))) : row(style);
       }
     }
