@@ -37,13 +37,15 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 | `actions.ts` | Menü, kısayol ve düğmelerin ortak eylemleri |
 | `platform.ts` | Rust ile konuşan tek dosya; tarayıcıda da çalışan karşılıkları vardır |
 | `components/DocumentView.tsx` | Bir belgenin düzenleyicisi, araç çubuğu ve bölmeleri |
-| `components/PrintView.tsx` | Yazdırma |
+| `components/PrintView.tsx` | Yazdırma ve PDF |
 | `page-breaks.ts` | WebKit'in sayfa sonu karakterini kutu olarak çizmesini önleyen boş yazı tipi |
 | `styles.css` | alpdf'in tasarım dili; roller `--al-*`, motorunkiler `--doc-*` |
 
-### Yazdırma
+### Yazdırma ve PDF
 
 Motorun ücretsiz sürümünde yazdırma yoktur. Belge gizli ikinci bir düzenleyicide açılır, `data-docx-layout-pending` işareti kalkana kadar beklenir, sayfalar tek tek kopyalanır ve yalnızca bu kopyalar basılır. Kopya, kâğıttan 1 px kısadır; yoksa yuvarlama her sayfadan sonra boş sayfa üretir. macOS'ta `WKWebView` yazdırması Rust'tan başlatılır, diğerlerinde `window.print()` kullanılır.
+
+PDF aynı kopyalardan üretilir; web görünümü pencere açmadan dosyaya "yazdırır": macOS'ta `NSPrintSaveJob`, Windows'ta `PrintToPdf`, Linux'ta GTK'nin "Print to File" yazıcısı. Dosyanın yerini Rust sorar, sayfa yalnızca adını öğrenir. PDF önce geçici klasörde oluşur, sonra hedefe yazılır. Kopyalarda bitişik harfler ayrılır, yoksa macOS'un PDF'inde "Defter" sözcüğü "DePer" olarak kopyalanır.
 
 ## Kabuk (`src-tauri/src/`)
 
@@ -52,7 +54,7 @@ Motorun ücretsiz sürümünde yazdırma yoktur. Belge gizli ikinci bir düzenle
 | `files.rs` | Okuma, güvenli yazma, son dosyalar, taslaklar |
 | `ai.rs` | Sağlayıcı ayarları, anahtar, akışlı istekler |
 | `menu.rs`, `language.rs` | Menü ve sistem dili |
-| `print.rs` | Yazdırma |
+| `print.rs`, `print/` | Yazdırma ve PDF |
 | `links.rs` | Yalnızca `http`, `https` ve `mailto` bağlantılarını dışarıda açar |
 
 - Sayfa dosya yolu bilmez ve isteyemez; Rust'ın verdiği numaralarla çalışır.

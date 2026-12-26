@@ -92,6 +92,14 @@ Wait-For "typed text is in the file" { Test-Text "smoke/$second" "SMOKE" }
 Save-Screen saved
 if (-not (Test-Untouched)) { throw "FAILED: another file was changed" }
 
+# The dialog suggests the name and the folder of the document.
+$pdf = "smoke/ikinci $([char]0x11F).pdf"
+Send-ToApp "^+p"; Start-Sleep 4; Save-Screen pdf-dialog; $shell.SendKeys("{ENTER}")
+Wait-For "a PDF is written" { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 0 }
+$pages = [regex]::Matches([Text.Encoding]::GetEncoding("iso-8859-1").GetString([IO.File]::ReadAllBytes((Resolve-Path $pdf).Path)), "/Type\s*/Page\b").Count
+if ($pages -ne 2) { throw "FAILED: the PDF has $pages pages instead of 2" }
+Start-Sleep 1; Save-Screen pdf-saved
+
 # Only for looking at.
 Send-ToApp "^p"; Start-Sleep 6; Save-Screen print; $shell.SendKeys("{ESC}"); Start-Sleep 2
 Send-ToApp "^,"; Start-Sleep 1; Save-Screen settings; $shell.SendKeys("{ESC}"); Start-Sleep 1

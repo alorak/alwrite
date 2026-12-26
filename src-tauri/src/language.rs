@@ -33,6 +33,7 @@ const TEXTS: &[[&str; 2]] = &[
     ["Close", "Kapat"],
     ["Save", "Kaydet"],
     ["Save As…", "Farklı Kaydet…"],
+    ["Export as PDF…", "PDF Olarak Dışa Aktar…"],
     ["Page Setup…", "Sayfa Yapısı…"],
     ["Print…", "Yazdır…"],
     ["Edit", "Düzen"],
@@ -64,6 +65,7 @@ const TEXTS: &[[&str; 2]] = &[
     ["Invalid address.", "Geçersiz adres."],
     ["Addresses of this kind are not opened.", "Bu tür adresler açılmıyor."],
     ["The print window could not be opened.", "Yazdırma penceresi açılamadı."],
+    ["The PDF could not be created.", "PDF oluşturulamadı."],
     // Assistant
     ["The assistant is not set up.", "Asistan ayarlanmamış."],
     ["The address of the service is not valid.", "Hizmetin adresi geçerli değil."],
@@ -141,6 +143,9 @@ mod tests {
             include_str!("links.rs"),
             include_str!("menu.rs"),
             include_str!("print.rs"),
+            include_str!("print/linux.rs"),
+            include_str!("print/macos.rs"),
+            include_str!("print/windows.rs"),
         ];
         for source in sources {
             for call in ["t(\"", "fill(\""] {

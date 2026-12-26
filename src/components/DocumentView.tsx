@@ -8,9 +8,10 @@ import { Info, X } from "lucide-react";
 import { useUi } from "../actions";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
-import { changed, currentDocx, describeLosses, setEditor, update, type Doc } from "../documents";
+import { changed, currentDocx, describeLosses, documentOf, setEditor, update, type Doc } from "../documents";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
+import { choosePdf, printPage, writePdf } from "../platform";
 import { useDark, useSettings } from "../settings";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
@@ -65,21 +66,42 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const [pageSetup, setPageSetup] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => hidePageBreaks(canvas.current!), []);
-  const [printing, setPrinting] = useState<Uint8Array | null>(null);
+  /** `pdf` is the name of the file to write; without one it goes to the printer. */
+  const [printing, setPrinting] = useState<{ bytes: Uint8Array; pdf: string | null } | null>(null);
 
-  const print = useCallback(() => {
+  const start = useCallback(async (toPdf: boolean) => {
     if (printBusy) return;
     printBusy = true;
-    toast(t("printing"));
-    currentDocx(doc.key).then(setPrinting, (error: unknown) => { printBusy = false; toast(t("printFailed", String(error))); });
+    let ready = false;
+    try {
+      const { name, file } = documentOf(doc.key)!;
+      const pdf = toPdf ? await choosePdf(name.replace(/\.\w+$/, "") + ".pdf", file) : null;
+      // Given up, or the document was closed meanwhile.
+      if ((toPdf && !pdf) || !documentOf(doc.key)) return;
+      toast(t(pdf ? "exporting" : "printing"));
+      setPrinting({ bytes: await currentDocx(doc.key), pdf });
+      ready = true;
+    } catch (error) {
+      toast(t(toPdf ? "exportFailed" : "printFailed", String(error)));
+    } finally {
+      if (!ready) printBusy = false;
+    }
   }, [doc.key]);
-  const printed = useCallback((error?: string) => { printBusy = false; setPrinting(null); if (error) toast(t("printFailed", error)); }, []);
+  const print = useCallback(() => void start(false), [start]);
+  const exportPdf = useCallback(() => void start(true), [start]);
+  const printed = (error?: string) => {
+    printBusy = false;
+    setPrinting(null);
+    const pdf = printing?.pdf;
+    if (error) toast(t(pdf ? "exportFailed" : "printFailed", error));
+    else if (pdf) toast(t("exported", pdf));
+  };
   useEffect(() => () => { if (printing) printBusy = false; }, [printing]); // Closed in between.
   const openPageSetup = useCallback(() => setPageSetup(true), []);
 
   return (
     <>
-      <Topbar doc={doc} active={active} print={print} pageSetup={openPageSetup} />
+      <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} />
       <Tabs />
       {doc.mode === "edit" && <EditorToolbar pageSetup={openPageSetup} />}
       <Notice doc={doc} />
@@ -94,7 +116,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
         {assistant && <AssistantPanel doc={doc} />}
       </div>
       <DocxEditor.PageSetupDialog open={pageSetup} onClose={() => setPageSetup(false)} />
-      {printing && <PrintView bytes={printing} onDone={printed} />}
+      {printing && <PrintView bytes={printing.bytes} output={(width, height) => printing.pdf ? writePdf(printing.pdf, width, height) : printPage(width, height)} onDone={printed} />}
     </>
   );
 }

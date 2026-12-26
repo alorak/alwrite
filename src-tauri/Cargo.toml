@@ -1,6 +1,6 @@
 [package]
 name = "alwrite"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/alorak/alwrite"
@@ -29,6 +29,15 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSDocumentController", "NSGraphics", "NSPrintInfo", "NSPrintOperation", "NSPrintPanel", "NSResponder", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSString", "NSURL"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "objc2-app-kit"] }
+
+# The same versions as Tauri's own web views, for writing PDF files.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [profile.release]
 codegen-units = 1

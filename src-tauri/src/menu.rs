@@ -15,6 +15,7 @@ const PAGE_ACTIONS: &[&str] = &[
     "about",
     "assistant",
     "close",
+    "export-pdf",
     "fit-width",
     "new",
     "page-setup",
@@ -55,6 +56,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .item(&item("save", t("Save"), Some("CmdOrCtrl+S"))?)
         .item(&item("save-as", t("Save As…"), Some("CmdOrCtrl+Shift+S"))?)
+        .item(&item(
+            "export-pdf",
+            t("Export as PDF…"),
+            Some("CmdOrCtrl+Shift+P"),
+        )?)
         .separator()
         .item(&item("page-setup", t("Page Setup…"), None)?)
         .item(&item("print", t("Print…"), Some("CmdOrCtrl+P"))?)

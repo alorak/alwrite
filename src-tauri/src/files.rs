@@ -39,6 +39,8 @@ static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 pub struct Files {
     waiting: Mutex<Vec<FileRef>>,
     known: Mutex<HashMap<u32, Known>>,
+    /// Where the next PDF goes.
+    pdf: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Clone)]
@@ -358,6 +360,43 @@ pub fn save_file_as(
     remember(&app, &path);
     let stamp = stamp_of(&path);
     Ok(Some(register(&app, path, stamp)))
+}
+
+/// Asks where the PDF goes, beside the document at first. The file is written by
+/// print::write_pdf; the page only learns its name.
+#[tauri::command(async)]
+pub fn choose_pdf(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, Files>,
+    name: String,
+    id: Option<u32>,
+) -> Option<String> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_file_name(&name)
+        .add_filter("PDF", &["pdf"]);
+    let document = id.and_then(|id| known(&state, id).ok());
+    if let Some(folder) = document.as_ref().and_then(|file| file.path.parent()) {
+        dialog = dialog.set_directory(folder);
+    }
+    let (sender, receiver) = mpsc::channel();
+    dialog.save_file(move |chosen| {
+        let _ = sender.send(chosen);
+    });
+    let path = receiver.recv().ok().flatten()?.into_path().ok()?;
+    let path = with_extension(path, "pdf");
+    let name = file_name(&path);
+    *state.pdf.lock().unwrap() = Some(path);
+    Some(name)
+}
+
+/// The chosen file, once: every PDF is asked about anew.
+pub(crate) fn take_pdf_target(state: &Files) -> Result<PathBuf, String> {
+    let target = state.pdf.lock().unwrap().take();
+    target.ok_or(t("The file is no longer available.").into())
 }
 
 // ---- Recently opened -----------------------------------------------------

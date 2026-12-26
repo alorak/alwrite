@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { selectCurrentPage } from "./selectors";
 import { useEditorState, useZoom } from "@docx-editor.dev/react";
-import { BookOpen, Ellipsis, FilePlus2, FolderOpen, Info, Minus, PanelLeft, PencilLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
+import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, PanelLeft, PencilLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
 import { registerView, run, setUi, useUi } from "../actions";
 import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
 import { percent, t } from "../i18n";
@@ -16,7 +16,7 @@ function Brand() {
 }
 
 /** Only while editing or viewing a document; the parts that need the editor. */
-function DocumentControls({ doc, active, print, pageSetup }: { doc: Doc; active: boolean; print: () => void; pageSetup: () => void }) {
+function DocumentControls({ doc, active, print, exportPdf, pageSetup }: { doc: Doc; active: boolean; print: () => void; exportPdf: () => void; pageSetup: () => void }) {
   const page = useEditorState(selectCurrentPage);
   const { search, assistant } = useUi();
   const { outline } = useSettings();
@@ -30,6 +30,7 @@ function DocumentControls({ doc, active, print, pageSetup }: { doc: Doc; active:
       case "zoom-reset": zoom.reset(); break;
       case "fit-width": zoom.fitToWidth(); break;
       case "print": print(); break;
+      case "export-pdf": exportPdf(); break;
       case "page-setup": pageSetup(); break;
       case "undo": case "redo": editorOf(doc.key)?.exec({ type: action }); break;
       case "select-all": editorOf(doc.key)?.exec({ type: "selectAll" }); break;
@@ -69,12 +70,13 @@ function DocumentControls({ doc, active, print, pageSetup }: { doc: Doc; active:
   );
 }
 
-export function Topbar({ doc, active = true, print, pageSetup }: { doc: Doc | null; active?: boolean; print?: () => void; pageSetup?: () => void }) {
+export function Topbar({ doc, active = true, print, exportPdf, pageSetup }: { doc: Doc | null; active?: boolean; print?: () => void; exportPdf?: () => void; pageSetup?: () => void }) {
   const items: (MenuItem | null)[] = [
     { id: "new", label: t("newDocument"), icon: <FilePlus2 />, shortcut: key("N"), run: () => run("new") },
     { id: "open", label: t("openFile"), icon: <FolderOpen />, shortcut: key("O"), run: () => run("open") },
     ...(doc ? [
       { id: "saveAs", label: t("saveAs"), icon: <SaveAll />, shortcut: key("S", true), run: () => run("save-as") },
+      { id: "exportPdf", label: t("exportPdf"), icon: <FileDown />, shortcut: key("P", true), run: () => run("export-pdf") },
       { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
       { id: "close", label: t("closeDocument"), icon: <X />, shortcut: key("W"), run: () => run("close") },
     ] : []),
@@ -87,7 +89,7 @@ export function Topbar({ doc, active = true, print, pageSetup }: { doc: Doc | nu
       <Brand />
       {doc && <span className="file-label" title={doc.name}>{doc.name}{doc.dirty && <span className="dirty-dot" title={t("unsaved")} role="img" aria-label={t("unsaved")} />}</span>}
       {doc && doc.format !== "docx" && <span className="format-chip">{doc.format.toUpperCase()}</span>}
-      {doc ? <DocumentControls doc={doc} active={active} print={print!} pageSetup={pageSetup!} /> : <div className="toolbar-spacer" />}
+      {doc ? <DocumentControls doc={doc} active={active} print={print!} exportPdf={exportPdf!} pageSetup={pageSetup!} /> : <div className="toolbar-spacer" />}
       {!doc && <button type="button" className="primary-button" onClick={() => run("open")}><FolderOpen />{t("open")}</button>}
       <Dropdown label={t("more")} className="icon-button menu-button" button={<Ellipsis />} items={items} />
     </header>

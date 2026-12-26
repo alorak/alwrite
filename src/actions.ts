@@ -11,15 +11,15 @@ export const useUi = store.use;
 export const setUi = store.set;
 export const getUi = store.get;
 
-/** What only the document on screen can do: zooming, printing. It registers itself here. */
-type ViewAction = "zoom-in" | "zoom-out" | "zoom-reset" | "fit-width" | "print" | "page-setup" | "toggle-mode" | "undo" | "redo" | "select-all";
+/** What only the document on screen can do: zooming, printing, exporting. It registers itself here. */
+type ViewAction = "zoom-in" | "zoom-out" | "zoom-reset" | "fit-width" | "print" | "export-pdf" | "page-setup" | "toggle-mode" | "undo" | "redo" | "select-all";
 let view: ((action: ViewAction) => void) | null = null;
 export function registerView(handler: (action: ViewAction) => void) {
   view = handler;
   return () => { if (view === handler) view = null; };
 }
 
-const VIEW_ACTIONS = new Set<string>(["zoom-in", "zoom-out", "zoom-reset", "fit-width", "print", "page-setup", "toggle-mode", "undo", "redo", "select-all"]);
+const VIEW_ACTIONS = new Set<string>(["zoom-in", "zoom-out", "zoom-reset", "fit-width", "print", "export-pdf", "page-setup", "toggle-mode", "undo", "redo", "select-all"]);
 const TEXT_COMMANDS: Record<string, string> = { undo: "undo", redo: "redo", "select-all": "selectAll" };
 
 export function run(action: string) {
@@ -50,7 +50,7 @@ export function runOnce(action: string, source: "menu" | "key") {
 }
 
 const KEYS: Record<string, string> = {
-  o: "open", n: "new", s: "save", "shift+s": "save-as", p: "print", f: "search", w: "close", ",": "settings",
+  o: "open", n: "new", s: "save", "shift+s": "save-as", p: "print", "shift+p": "export-pdf", f: "search", w: "close", ",": "settings",
   "=": "zoom-in", "+": "zoom-in", "shift++": "zoom-in", "-": "zoom-out", "0": "zoom-reset", "shift+e": "toggle-mode",
 };
 

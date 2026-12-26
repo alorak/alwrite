@@ -1,6 +1,7 @@
 // The editor only paints the pages near the visible part. For printing, a
 // second, hidden view of the document is walked through from top to bottom and
 // every page is copied into a plain list, which is all the printer gets to see.
+// A PDF is written the same way.
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +9,6 @@ import { packagedFonts } from "@docx-editor.dev/fonts";
 import { DocxEditor, useFonts } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { breaksIn } from "../page-breaks";
-import { printPage } from "../platform";
 
 const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
 
@@ -20,9 +20,23 @@ async function until(done: () => boolean, limit: number) {
   }
 }
 
+/**
+ * Joined letters come out of a PDF as other ones: "Defter" would be found and copied as "DePer".
+ * Word does not join them either, unless told to. Every run keeps its width, so no line moves.
+ */
+function separateLetters(page: HTMLElement, copy: HTMLElement) {
+  const runs = page.querySelectorAll<HTMLElement>(".layout-run-text");
+  copy.querySelectorAll<HTMLElement>(".layout-run-text").forEach((run, index) => {
+    if (run.style.fontVariantLigatures !== "normal") return;
+    run.style.width = `${runs[index]!.getBoundingClientRect().width}px`;
+    run.style.fontVariantLigatures = "none";
+  });
+}
+
 /** A canvas does not keep its picture when it is copied. */
 function copyPage(page: HTMLElement): HTMLElement {
   const copy = page.cloneNode(true) as HTMLElement;
+  separateLetters(page, copy);
   const canvases = page.querySelectorAll("canvas");
   copy.querySelectorAll("canvas").forEach((canvas, index) => canvas.getContext("2d")?.drawImage(canvases[index]!, 0, 0));
   copy.querySelectorAll(".docx-hf-edit-hint").forEach((hint) => hint.remove());
@@ -87,7 +101,8 @@ async function collect(host: HTMLElement, editor: DocxEditorInstance, output: HT
   return size;
 }
 
-export function PrintView({ bytes, onDone }: { bytes: Uint8Array; onDone: (error?: string) => void }) {
+/** `output` prints or writes what stands ready, on paper of this size in points. */
+export function PrintView({ bytes, output: send, onDone }: { bytes: Uint8Array; output: (width: number, height: number) => Promise<void>; onDone: (error?: string) => void }) {
   const fonts = useFonts(packagedFonts());
   const host = useRef<HTMLDivElement>(null);
   const output = useRef<HTMLDivElement>(null);
@@ -100,7 +115,7 @@ export function PrintView({ bytes, onDone }: { bytes: Uint8Array; onDone: (error
       if (!alive.current) return;
       await wait(50);
       const release = keepFonts(output.current!);
-      try { await printPage(size.width * 0.75, size.height * 0.75); } // CSS pixels to points
+      try { await send(size.width * 0.75, size.height * 0.75); } // CSS pixels to points
       finally { release(); }
       onDone();
     } catch (error) {

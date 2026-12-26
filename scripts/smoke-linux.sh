@@ -2,7 +2,7 @@
 # Starts the installed package on a virtual screen and checks the path a user takes
 # from the file manager: launch -> argument -> page -> editor -> saving. Then a second
 # launch, unsaved changes, recovery and quitting. Runs with settings of its own.
-# Needs: xvfb openbox wmctrl xdotool imagemagick dbus
+# Needs: xvfb openbox wmctrl xdotool imagemagick dbus poppler-utils
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ -z "${SMOKE_SESSION:-}" ]; then
@@ -20,6 +20,7 @@ shot() { import -window root "smoke/$1.png" || true; }
 fail() { echo "FAILED: $1"; shot failure; tail -n 20 smoke/app.log; exit 1; }
 processes() { pgrep -xc alwrite || true; }
 process_count_is() { [ "$(processes)" = "$1" ]; }
+has_one_window() { [ "$(xdotool search --onlyvisible --name 'alwrite$' 2>/dev/null | wc -l)" = 1 ]; }
 has_window() { [ "$(xdotool search --onlyvisible --name 'alwrite$' 2>/dev/null | wc -l)" -ge 1 ]; }
 recent() { grep -q "$1" "$XDG_CONFIG_HOME/com.alorak.alwrite/recent.json" 2>/dev/null; }
 contains() { node scripts/docx-text.mjs "$1" 2>/dev/null | grep -q "$2"; }
@@ -51,6 +52,7 @@ sleep 5; shot odt
 (cd smoke && timeout 20 alwrite "ikinci ğ.docx") || fail "second launch did not end"
 wait_for "the file is known" recent "ikinci"
 wait_for "one process" process_count_is 1
+wait_for "one window" has_one_window
 sleep 5
 
 # The caret stands at the start of the document on the screen.
@@ -59,6 +61,16 @@ xdotool type --delay 60 "SMOKE "; sleep 1; xdotool key ctrl+s
 wait_for "typed text is in the file" contains "smoke/ikinci ğ.docx" SMOKE
 shot saved
 cmp tests/fixtures/rapor.docx smoke/first.docx || fail "another file was changed"
+
+# The dialog suggests the name and the folder of the document.
+pdf="smoke/ikinci ğ.pdf"
+xdotool key ctrl+shift+p; sleep 4; shot pdf-dialog; xdotool key Return; sleep 4
+[ -s "$pdf" ] || xdotool key alt+s
+wait_for "a PDF is written" test -s "$pdf"
+pdfinfo "$pdf" | grep -E "^(Title|Pages|Page size)"
+[ "$(pdfinfo "$pdf" | awk '/^Pages/ { print $2 }')" = 2 ] || fail "the PDF does not have 2 pages"
+pdftotext "$pdf" - | grep -q "SMOKE" || fail "the PDF lacks the text"
+shot pdf-saved
 
 # Only for looking at.
 xdotool key ctrl+p; sleep 6; shot print; xdotool key Escape; sleep 2

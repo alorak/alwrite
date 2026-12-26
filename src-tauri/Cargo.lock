@@ -34,9 +34,10 @@ dependencies = [
 
 [[package]]
 name = "alwrite"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "futures-util",
+ "gtk",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -51,6 +52,9 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
+ "webkit2gtk",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]
