@@ -8,6 +8,7 @@
   },
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/patch-editor.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
     "web:dev": "vite",

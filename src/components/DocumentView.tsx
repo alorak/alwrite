@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { packagedFonts } from "@docx-editor.dev/fonts";
 import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
@@ -9,7 +9,8 @@ import { useUi } from "../actions";
 import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
-import { changed, currentDocx, describeLosses, documentOf, setEditor, update, type Doc } from "../documents";
+import { changed, describeLosses, documentOf, editorDocx, setEditor, stopProtection, update, type Doc } from "../documents";
+import { hasPassword } from "../formats";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
 import { choosePdf, isAndroid, printPage, writePdf } from "../platform";
@@ -17,7 +18,7 @@ import { useDark, useSettings } from "../settings";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
 import { SearchPanel } from "./SearchPanel";
-import { selectFailure } from "./selectors";
+import { selectFailure, selectLocked, selectProtection } from "./selectors";
 import { Tabs, Topbar } from "./Topbar";
 
 const CATALOGS = { en, tr };
@@ -34,8 +35,9 @@ const popups = {
 function EditorToolbar({ pageSetup }: { pageSetup: () => void }) {
   const translate = useChromeTranslate();
   const { Menu, Toolbar } = DocxEditor;
+  const locked = useEditorState(selectLocked);
   return (
-    <div className="format-bar">
+    <div className={locked ? "format-bar locked" : "format-bar"}>
       <Menu t={translate} preset={false} onPageSetup={pageSetup} className="alwrite-menu"><Menu.Insert /><Menu.Format /></Menu>
       {/* Zoom is in the bar above; reviewing is not part of this app. */}
       <Toolbar t={translate} className="alwrite-toolbar">
@@ -46,17 +48,38 @@ function EditorToolbar({ pageSetup }: { pageSetup: () => void }) {
   );
 }
 
-function Notice({ doc }: { doc: Doc }) {
+function Notice({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  return (
+    <div className="notice" role="note">
+      <Info />{children}
+      <button type="button" className="icon-button" aria-label={t("close")} onClick={onClose}><X /></button>
+    </div>
+  );
+}
+
+function LossNotice({ doc }: { doc: Doc }) {
   const texts = [
     ...(doc.format === "doc" ? [t("docNotice")] : []),
     ...(doc.losses.length ? [`${t("lossTitle")}. ${t("lossIntro", describeLosses(doc.losses))}`] : []),
   ];
   if (!texts.length || doc.lossesSeen) return null;
+  return <Notice onClose={() => update(doc.key, { lossesSeen: true })}><span>{texts.join(" ")}</span></Notice>;
+}
+
+/** Says why typing does nothing in some documents, and offers the way out where there is one. */
+function ProtectionNotice({ doc }: { doc: Doc }) {
+  const whole = useEditorState(selectProtection);
+  const parts = doc.undo?.protection;
+  if (doc.mode !== "edit" || doc.protectionSeen) return null;
+  if (!parts && (!whole || whole.edit === "trackedChanges")) {
+    return doc.tracked && <Notice onClose={() => update(doc.key, { protectionSeen: true })}><span>{t("trackedNotice")}</span></Notice>;
+  }
+  const password = parts ? hasPassword(parts) : whole!.password;
   return (
-    <div className="notice" role="note">
-      <Info /><span>{texts.join(" ")}</span>
-      <button type="button" className="icon-button" aria-label={t("close")} onClick={() => update(doc.key, { lossesSeen: true })}><X /></button>
-    </div>
+    <Notice onClose={() => update(doc.key, { protectionSeen: true })}>
+      <span>{t(parts ? "protectedParts" : whole!.edit === "forms" ? "protectedForms" : "protectedRead")}{password && !parts && ` ${t("protectedPassword")}`}</span>
+      {!password && <button type="button" className="secondary-button small" onClick={() => void stopProtection(doc.key)}>{t("stopProtection")}</button>}
+    </Notice>
   );
 }
 
@@ -81,7 +104,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
       // Given up, or the document was closed meanwhile.
       if ((toPdf && !pdf) || !documentOf(doc.key)) return;
       toast(t(pdf ? "exporting" : "printing"));
-      setPrinting({ bytes: await currentDocx(doc.key), pdf });
+      setPrinting({ bytes: await editorDocx(doc.key), pdf });
       ready = true;
     } catch (error) {
       toast(t(toPdf ? "exportFailed" : "printFailed", String(error)));
@@ -106,7 +129,8 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
       <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} />
       <Tabs />
       {doc.mode === "edit" && <EditorToolbar pageSetup={openPageSetup} />}
-      <Notice doc={doc} />
+      <LossNotice doc={doc} />
+      <ProtectionNotice doc={doc} />
       <div className="workspace">
         {outline && <OutlinePane />}
         <div ref={canvas} className="canvas">

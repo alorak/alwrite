@@ -24,6 +24,9 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 
 `src/formats/model.ts` iki yönün ortak belge modelidir. Okuyucular taşıyamadıkları şeyleri `losses` kümesine yazar; arayüz kullanıcıya bunu söyler.
 
+- `compat.ts`: motorun takıldığı DOCX dosyalarını açarken düzeltir, kaydederken geri alır: Türkçe Word'ün stil kimlikleri (`Balk1` → `Heading1`), dosyada olmayan parçalara bağlantılar, boş üst/alt bilgi, Mac için Word'ün `mv:*` ipuçları.
+- `protection.ts`: Word'de belge korunup bazı bölümleri herkese açık bırakılabilir. Motor bunu bilmez; belge açıkken korunan yerler kilitli içerik denetimine sarılır, kaydederken özgün koruma geri konur. Parola hiçbir zaman aşılmaz.
+- `scripts/patch-editor.mjs`: `npm install` sonrasında motorda Word'den ayrılan yerleri düzeltir. Motorun sürümü değişip kod uymazsa kurulum durur.
 - `doc-read.ts`: Word 97–2003 ikili biçimi [MS-DOC]. Kutusu `ole.ts`, çizimleri `escher.ts`. Uzun satır özellikleri ayrı `Data` akışındadır.
 - `doc-old.ts`: Word 6/95 dosyalarından yalnızca metin.
 - Değişiklik izleme: silinenler atılır, eklenenler kalır. Sonu silinmiş paragraf bir sonrakiyle birleşir.

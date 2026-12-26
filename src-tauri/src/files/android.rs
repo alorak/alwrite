@@ -212,11 +212,17 @@ pub fn save_file(
     Ok("saved")
 }
 
-const TYPES: [(&str, &str); 3] = [
+const TYPES: [(&str, &str); 6] = [
     (
         "docx",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ),
+    ("docm", "application/vnd.ms-word.document.macroenabled.12"),
+    (
+        "dotx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+    ),
+    ("dotm", "application/vnd.ms-word.template.macroenabled.12"),
     ("odt", "application/vnd.oasis.opendocument.text"),
     ("pdf", "application/pdf"),
 ];

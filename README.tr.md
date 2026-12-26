@@ -41,7 +41,7 @@ Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indir
 
 | Biçim | Açma | Kaydetme |
 | --- | --- | --- |
-| **DOCX** | Evet | Aynı dosyaya |
+| **DOCX** (DOCM, DOTX, DOTM) | Evet | Aynı dosyaya |
 | **ODT** | Evet | DOCX (önerilir) ya da ODT; alwrite ilk seferde sorar |
 | **DOC** (Word 97–2003) | Evet | Yeni bir DOCX olarak; eski dosya hiç değişmez |
 

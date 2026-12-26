@@ -4,3 +4,5 @@ export const selectCurrentPage = (snapshot: EditorSnapshot) => (snapshot.page.to
 export const selectOpening = (snapshot: EditorSnapshot) => snapshot.isLoading || snapshot.isOpening === true;
 export const selectFailure = (snapshot: EditorSnapshot) => snapshot.openFailure ?? null;
 export const selectHasSelection = (snapshot: EditorSnapshot) => !snapshot.selectionCollapsed;
+export const selectProtection = (snapshot: EditorSnapshot) => (snapshot.documentProtection?.enforced ? snapshot.documentProtection : null);
+export const selectLocked = (snapshot: EditorSnapshot) => Boolean(snapshot.writeLock);

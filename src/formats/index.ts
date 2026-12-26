@@ -2,6 +2,7 @@
 // and, for OpenDocument, back again when saved.
 
 import { unzip } from "./bytes";
+import { prepareDocx, type Undo } from "./compat";
 import { readDoc } from "./doc-read";
 import { readDocx } from "./docx-read";
 import { writeDocx } from "./docx-write";
@@ -11,12 +12,18 @@ import { writeOdt } from "./odt-write";
 import { isOle } from "./ole";
 
 export { FormatError, type Loss } from "./model";
+export { hasPassword } from "./protection";
+export { restoreDocx, unprotect, type Undo } from "./compat";
 export type Format = "docx" | "doc" | "odt";
 
 export interface Opened {
   format: Format;
   docx: Uint8Array;
   losses: Loss[];
+  /** What was changed for the editor and has to be put back on saving. */
+  undo: Undo | null;
+  /** The author wants changes marked, which the editor cannot do. */
+  tracked: boolean;
 }
 
 /** By content: files often have the wrong extension, such as DOCX files named .doc. */
@@ -36,10 +43,10 @@ export function detectFormat(bytes: Uint8Array): Format {
 
 export function openDocument(bytes: Uint8Array): Opened {
   const format = detectFormat(bytes);
-  if (format === "docx") return { format, docx: bytes, losses: [] };
+  if (format === "docx") return { format, losses: [], ...prepareDocx(bytes) };
   try {
     const model = format === "doc" ? readDoc(bytes) : readOdt(bytes);
-    return { format, docx: writeDocx(model), losses: [...model.losses] };
+    return { format, docx: writeDocx(model), losses: [...model.losses], undo: null, tracked: false };
   } catch (error) {
     // Whatever goes wrong in a damaged file, the reader of the message can only do one thing about it.
     throw error instanceof FormatError ? error : new FormatError("damaged", String(error));

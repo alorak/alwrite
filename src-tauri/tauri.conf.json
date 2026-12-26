@@ -50,6 +50,30 @@
         "rank": "Alternate"
       },
       {
+        "ext": ["docm"],
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document.macroenabled"],
+        "mimeType": "application/vnd.ms-word.document.macroEnabled.12",
+        "name": "Word Macro-Enabled Document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["dotx"],
+        "contentTypes": ["org.openxmlformats.wordprocessingml.template"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        "name": "Word Template",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["dotm"],
+        "contentTypes": ["org.openxmlformats.wordprocessingml.template.macroenabled"],
+        "mimeType": "application/vnd.ms-word.template.macroEnabled.12",
+        "name": "Word Macro-Enabled Template",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
         "ext": ["doc"],
         "contentTypes": ["com.microsoft.word.doc"],
         "mimeType": "application/msword",

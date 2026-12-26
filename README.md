@@ -41,7 +41,7 @@ Download the package from [Releases](https://github.com/alorak/alwrite/releases)
 
 | Format | Open | Save |
 | --- | --- | --- |
-| **DOCX** | Yes | Into the same file |
+| **DOCX** (DOCM, DOTX, DOTM) | Yes | Into the same file |
 | **ODT** | Yes | As DOCX (recommended) or ODT; alwrite asks the first time |
 | **DOC** (Word 97–2003) | Yes | As a new DOCX; the old file is never changed |
 

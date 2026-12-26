@@ -3,7 +3,7 @@
 
 import { blankDocumentBytes, type DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { ask, toast } from "./dialogs";
-import { docxToOdt, FormatError, openDocument, type Format, type Loss } from "./formats";
+import { docxToOdt, FormatError, openDocument, restoreDocx, unprotect, type Format, type Loss, type Undo } from "./formats";
 import { t, type TextKey } from "./i18n";
 import * as platform from "./platform";
 import { getSettings } from "./settings";
@@ -17,9 +17,14 @@ export interface Doc {
   /** What that file is. */
   format: Format;
   /** What the editor starts from; later changes live in the editor only. */
-  readonly bytes: Uint8Array;
+  bytes: Uint8Array;
+  /** What the editor needed changed in the file; saving puts it back. */
+  undo: Undo | null;
+  /** The author wants changes marked, which the editor cannot do. */
+  readonly tracked: boolean;
   readonly losses: Loss[];
   lossesSeen: boolean;
+  protectionSeen: boolean;
   mode: "edit" | "view";
   dirty: boolean;
   /** Counts changes, so that typing during a save leaves the document unsaved. */
@@ -56,7 +61,7 @@ const reason = (error: unknown) => (error instanceof FormatError ? t(ERRORS[erro
 function add(doc: Pick<Doc, "name" | "file" | "format" | "bytes"> & Partial<Doc>) {
   const { docs } = store.get();
   const entry: Doc = {
-    key: crypto.randomUUID(), losses: [], lossesSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
+    key: crypto.randomUUID(), undo: null, tracked: false, losses: [], lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
   };
   // An untouched new document gives way to the first real one.
   const kept = docs.filter((other) => other.file !== null || other.dirty || other.changes > 0 || entry.file === null);
@@ -76,8 +81,8 @@ async function open(name: string, file: number | null, read: () => Promise<Uint8
   store.set({ loading: name });
   try {
     await painted();
-    const { format, docx, losses } = openDocument(await read());
-    add({ name, file, format, bytes: docx, losses, ...extra });
+    const { format, docx, losses, undo, tracked } = openDocument(await read());
+    add({ name, file, format, bytes: docx, losses, undo, tracked, ...extra });
   } catch (error) {
     console.error(error);
     toast(t("openFailed", name, reason(error)));
@@ -102,12 +107,35 @@ export async function openDropped(files: Iterable<File>) {
 
 // ---- Saving ------------------------------------------------------------------
 
-const withExtension = (name: string, format: Format) => `${name.replace(/\.(docx?|odt)$/i, "")}.${format}`;
+/** Templates and documents with macros stay what they are: Word does not open them under another ending. */
+const withExtension = (name: string, format: Format) => {
+  const [ending, kind] = /\.(docx?|odt|docm|dot[xm])$/i.exec(name) ?? [""];
+  return `${ending ? name.slice(0, -ending.length) : name}.${format === "docx" && /^(docm|dot[xm])$/i.test(kind ?? "") ? kind!.toLowerCase() : format}`;
+};
 
-/** The document as DOCX, as it is right now. */
-export async function currentDocx(key: string): Promise<Uint8Array> {
+/** The document as DOCX, the way the editor sees it right now. */
+export async function editorDocx(key: string): Promise<Uint8Array> {
   const editor = editors.get(key);
   return editor ? new Uint8Array(await editor.save()) : get(key)!.bytes;
+}
+
+/** The document as DOCX for everyone else. */
+async function currentDocx(key: string): Promise<Uint8Array> {
+  const docx = await editorDocx(key);
+  const undo = get(key)?.undo;
+  return undo ? restoreDocx(docx, undo) : docx;
+}
+
+/** Opens the document again without its protection. Only for protection that has no password. */
+export async function stopProtection(key: string) {
+  try {
+    const { docx, undo } = openDocument(unprotect(await currentDocx(key)));
+    update(key, { bytes: docx, undo });
+    changed(key);
+  } catch (error) {
+    console.error(error);
+    toast(t("stopProtectionFailed", reason(error)));
+  }
 }
 
 /** False when the user backed out or it failed. */
@@ -284,7 +312,7 @@ async function offerDrafts() {
   for (const draft of drafts) {
     if (answer === "open") {
       const bytes = await platform.readDraft(draft.key);
-      await open(withExtension(t("recoveredName", draft.name.replace(/\.\w+$/, "")), "docx"), null, async () => bytes, { dirty: true, changes: 1 });
+      await open(withExtension(t("recoveredName", draft.name.replace(/\.\w+$/, "")) + (/\.\w+$/.exec(draft.name)?.[0] ?? ""), "docx"), null, async () => bytes, { dirty: true, changes: 1 });
       const doc = activeDoc();
       if (doc) await platform.saveDraft(doc.key, doc.name, bytes);
     }
