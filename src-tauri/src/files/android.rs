@@ -8,6 +8,7 @@ use std::{
     sync::Mutex,
 };
 
+use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
@@ -45,13 +46,10 @@ impl Document {
     }
 }
 
-/// `files`: opened from other apps. `restored`: Android had ended the app in the
-/// background and now brings it back.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Arrival {
     files: Vec<Document>,
-    restored: bool,
 }
 
 // ---- Opening -------------------------------------------------------------
@@ -66,12 +64,7 @@ pub fn listen(app: &AppHandle) {
         };
         let app = handle.clone();
         // Kotlin waits for nothing here, and must not be waited for.
-        std::thread::spawn(move || {
-            if arrival.restored {
-                open(&app, last_session(&app));
-            }
-            open(&app, arrival.files);
-        });
+        std::thread::spawn(move || open(&app, arrival.files));
         Ok(())
     });
     let app = app.clone();
@@ -279,16 +272,16 @@ pub(crate) fn deliver_pdf(app: &AppHandle, pdf: Result<Vec<u8>, String>) -> Resu
 
 // ---- Recently opened -----------------------------------------------------
 
-fn stored(file: Option<PathBuf>) -> Vec<Document> {
+fn stored<T: DeserializeOwned>(file: Option<PathBuf>) -> Vec<T> {
     file.and_then(|file| fs::read(file).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
-fn store(file: Option<PathBuf>, documents: &[Document]) {
+fn store(file: Option<PathBuf>, list: &[impl Serialize]) {
     let Some(file) = file else { return };
     let folder = file.parent().map_or(Ok(()), fs::create_dir_all);
-    let bytes = serde_json::to_vec(documents).unwrap_or_default();
+    let bytes = serde_json::to_vec(list).unwrap_or_default();
     if let Err(error) = folder.and_then(|()| write(&file, &bytes)) {
         eprintln!("Saving a list of files failed: {error}");
     }
@@ -305,7 +298,7 @@ fn remember(app: &AppHandle, document: &Document) {
     if !document.lasting {
         return;
     }
-    let mut documents = stored(recents_file(app));
+    let mut documents: Vec<Document> = stored(recents_file(app));
     documents.retain(|known| known.uri != document.uri);
     documents.insert(0, document.clone());
     let dropped = documents.split_off(documents.len().min(MAX_RECENTS));
@@ -323,7 +316,7 @@ fn key(uri: &str) -> String {
 pub fn recents(app: AppHandle) -> Vec<Recent> {
     stored(recents_file(&app))
         .into_iter()
-        .map(|document| Recent {
+        .map(|document: Document| Recent {
             key: key(&document.uri),
             name: document.name,
             folder: document.folder,
@@ -334,7 +327,7 @@ pub fn recents(app: AppHandle) -> Vec<Recent> {
 /// False when the file is gone; the list forgets it then.
 #[tauri::command(async)]
 pub fn open_recent(app: AppHandle, key: String) -> bool {
-    let mut documents = stored(recents_file(&app));
+    let mut documents: Vec<Document> = stored(recents_file(&app));
     let Some(at) = documents.iter().position(|one| self::key(&one.uri) == key) else {
         return false;
     };
@@ -354,31 +347,91 @@ pub fn open_recent(app: AppHandle, key: String) -> bool {
 
 #[tauri::command(async)]
 pub fn clear_recents(app: AppHandle) {
-    let documents = stored(recents_file(&app));
-    store(recents_file(&app), &[]);
+    let documents: Vec<Document> = stored(recents_file(&app));
+    store(recents_file(&app), &[] as &[Document]);
     release(&app, &documents);
 }
 
 // ---- After Android ended the app --------------------------------------------
 
+/// A document as the page had it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Open {
+    /// Its number, if it belongs to a file.
+    file: Option<u32>,
+    name: String,
+    format: String,
+    /// Names its draft when there are unsaved changes.
+    key: String,
+    dirty: bool,
+    active: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    #[serde(flatten)]
+    open: Open,
+    document: Option<Document>,
+}
+
 fn session_file(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().app_config_dir().ok()?.join("session.json"))
 }
 
-/// The page names what is open whenever it leaves the screen.
+/// The page tells what is open whenever it leaves the screen.
 #[tauri::command(async)]
-pub fn keep_session(app: AppHandle, state: State<'_, Files>, ids: Vec<u32>) {
-    let documents: Vec<Document> = ids
+pub fn keep_session(app: AppHandle, state: State<'_, Files>, documents: Vec<Open>) {
+    let kept: Vec<Kept> = documents
         .into_iter()
-        .filter_map(|id| known(&state, id).ok())
+        .map(|open| Kept {
+            document: open.file.and_then(|id| known(&state, id).ok()),
+            open,
+        })
         .collect();
-    store(session_file(&app), &documents);
+    store(session_file(&app), &kept);
 }
 
-/// What was open, as far as it may still be read.
-fn last_session(app: &AppHandle) -> Vec<Document> {
-    stored(session_file(app))
-        .into_iter()
-        .filter_map(|one| native::call(app, "describe", json!({ "uri": one.uri })).ok())
+/// What was open, if Android had ended the app in the background and now brings it back.
+#[tauri::command(async)]
+pub fn last_session(app: AppHandle) -> Vec<Open> {
+    if !native::call(&app, "restored", json!({})).is_ok_and(|answer: Restored| answer.restored) {
+        return Vec::new();
+    }
+    let kept: Vec<Kept> = stored(session_file(&app));
+    kept.into_iter()
+        .filter_map(|one| reopen(&app, one))
         .collect()
+}
+
+#[derive(Deserialize)]
+struct Restored {
+    restored: bool,
+}
+
+fn reopen(app: &AppHandle, Kept { open, document }: Kept) -> Option<Open> {
+    let draft = draft_file(&drafts_folder(app).ok()?, &open.key, "docx").ok()?;
+    let dirty = open.dirty && draft.is_file();
+    let now = document.and_then(|before| {
+        let uri = json!({ "uri": before.uri });
+        let now: Document = native::call(app, "describe", uri).ok()?;
+        // Unsaved work belongs to the file as it was; saving then notices what others changed.
+        let (modified, size) = (before.modified, before.size);
+        Some(match dirty {
+            true => Document {
+                modified,
+                size,
+                ..now
+            },
+            false => now,
+        })
+    });
+    if !dirty && now.is_none() {
+        return None;
+    }
+    let file = now.map(|document| register(app, document).id);
+    Some(Open {
+        file,
+        dirty,
+        ..open
+    })
 }

@@ -178,6 +178,7 @@ fn on_android(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             files::open_recent,
             files::clear_recents,
             files::keep_session,
+            files::last_session,
             files::save_draft,
             files::remove_draft,
             files::drafts,

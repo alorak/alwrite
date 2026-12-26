@@ -110,7 +110,7 @@ const tr: Record<TextKey, string> = {
 const ANDROID: Record<Language, Partial<Record<TextKey, string>>> = {
   en: {
     welcomeText: "Read and edit DOCX, DOC and ODT files. No other office app is needed, and your documents stay where they are.",
-    recoverText: "alwrite was closed in the background. These documents had unsaved changes:",
+    recoverText: "alwrite was closed before these documents were saved:",
     aiSetupText: "Choose a provider first. A model that runs on a computer in your network works as well.",
     aiProviderOpenai: "OpenAI compatible (own server or cloud)",
     aiBaseUrlHint: "The address of the computer in your network, for example Ollama: http://192.168.1.10:11434/v1",
@@ -119,7 +119,7 @@ const ANDROID: Record<Language, Partial<Record<TextKey, string>>> = {
   },
   tr: {
     welcomeText: "DOCX, DOC ve ODT dosyalarını oku ve düzenle. Başka bir ofis uygulaması gerekmez, belgelerin olduğu yerde kalır.",
-    recoverText: "alwrite arka plandayken kapatıldı. Şu belgelerde kaydedilmemiş değişiklikler vardı:",
+    recoverText: "alwrite şu belgeler kaydedilmeden kapatıldı:",
     aiSetupText: "Önce bir sağlayıcı seç. Ağındaki bir bilgisayarda çalışan model de olur.",
     aiProviderOpenai: "OpenAI uyumlu (kendi sunucun veya bulut)",
     aiBaseUrlHint: "Ağındaki bilgisayarın adresi, örneğin Ollama: http://192.168.1.10:11434/v1",

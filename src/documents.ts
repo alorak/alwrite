@@ -242,7 +242,8 @@ if (platform.isAndroid && platform.native) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) return;
     for (const key of [...draftTimers.keys()]) void keepDraft(key);
-    void platform.keepSession(store.get().docs.flatMap((doc) => doc.file ?? [])).catch(console.error);
+    const { docs, active } = store.get();
+    void platform.keepSession(docs.map(({ file, name, format, key, dirty }) => ({ file, name, format, key, dirty, active: key === active }))).catch(console.error);
   });
 }
 
@@ -254,9 +255,26 @@ export function changed(key: string) {
   draftTimers.set(key, setTimeout(() => void keepDraft(key), DRAFT_DELAY));
 }
 
-/** After a crash: offers what was not saved. */
-export async function offerDrafts() {
-  const drafts = await platform.drafts();
+/** Opens everything as it was when Android ended the app; unsaved work stays unsaved. */
+async function restoreSession() {
+  const documents = await platform.lastSession();
+  for (const { key, name, file, format, dirty } of documents) {
+    if (dirty) await open(name, file, () => platform.readDraft(key), { key, format: format as Format, dirty, changes: 1 });
+    else if (file !== null) await open(name, file, () => platform.readFile(file), { key });
+  }
+  const active = documents.find((doc) => doc.active && get(doc.key));
+  if (active) activate(active.key);
+}
+
+/** At the start: what was open, what other programs want to open, and after a crash what was not saved. */
+export async function start() {
+  await restoreSession().catch(console.error);
+  void openWaitingFiles();
+  await offerDrafts();
+}
+
+async function offerDrafts() {
+  const drafts = (await platform.drafts()).filter((draft) => !get(draft.key));
   if (!drafts.length) return;
   const answer = await ask({
     title: t("recoverTitle"), text: t("recoverText"), items: drafts.map((draft) => `${draft.name} · ${new Date(draft.time).toLocaleString(document.documentElement.lang)}`),

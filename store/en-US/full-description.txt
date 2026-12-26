@@ -1,0 +1,31 @@
+alwrite opens DOCX, DOC and ODT documents on your phone or tablet and lets you edit them. You need no other office app and no account.
+
+REAL PAGES
+Documents appear page by page, with their headers and footers, footnotes, tables, pictures and page numbers. Pinch to zoom, or jump between headings.
+
+EDITING
+• Text styles, fonts, colours, lists, tables, pictures and links
+• Several documents at once, in tabs
+• Find and replace, page setup, undo and redo
+• A view mode for reading without changing anything by accident
+
+YOUR FILES STAY YOURS
+• Open files from your device or from the cloud apps you already use, or straight from a mail or a chat
+• DOCX files are saved back into the same file where the other app allows it
+• ODT files can stay ODT
+• Print, or export as PDF
+• Unsaved work is kept if the app is closed in the background
+
+NO ADS, NO ACCOUNT, NO TRACKING
+alwrite asks for no access to your storage: it sees only the files you open. Its source code is public under the MIT licence.
+
+OPTIONAL AI ASSISTANT
+The assistant is off until you set it up with your own API key for Claude or Gemini, or with a server that speaks the OpenAI protocol, such as Ollama on your own computer. It suggests changes, and you accept or reject each one. Only then does the text of the open document go to the service you chose, directly from your device.
+
+GOOD TO KNOW
+• DOC and ODT files are converted when they open. Drawn shapes, comments and tracked changes are not carried over; alwrite tells you when a document has them.
+• DOC files are saved as a new DOCX. The old file is never changed.
+• Files protected with a password do not open.
+• On a phone, very long documents need some memory.
+
+In English and Turkish, with a light and a dark theme.

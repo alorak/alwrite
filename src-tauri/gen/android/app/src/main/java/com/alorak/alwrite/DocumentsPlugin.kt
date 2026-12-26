@@ -81,24 +81,27 @@ class DocumentsPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun watch(invoke: Invoke) {
         channel = invoke.parseArgs(WatchArgs::class.java).channel
-        arrive(activity.intent, (activity as MainActivity).restored)
+        arrive(activity.intent)
         invoke.resolve()
     }
 
-    override fun onNewIntent(intent: Intent) = arrive(intent, false)
+    @Command
+    fun restored(invoke: Invoke) = invoke.resolve(JSObject().put("restored", (activity as MainActivity).restored))
 
-    private fun arrive(intent: Intent?, restored: Boolean) {
+    override fun onNewIntent(intent: Intent) = arrive(intent)
+
+    private fun arrive(intent: Intent?) {
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))
             Intent.ACTION_SEND_MULTIPLE -> streams(intent)
             else -> emptyList()
         }.filter { it.scheme == "content" }
-        if (uris.isEmpty() && !restored) return
+        if (uris.isEmpty()) return
         thread {
             keep(uris)
             val found = uris.map { uri -> runCatching { describe(uri) }.getOrElse { JSObject().put("uri", uri.toString()).put("name", uri.lastPathSegment ?: "") } }
-            channel?.send(JSObject().put("files", JSArray(found)).put("restored", restored))
+            channel?.send(JSObject().put("files", JSArray(found)))
         }
     }
 

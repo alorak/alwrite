@@ -7,8 +7,8 @@
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 <p align="center">
-  Opens and edits <b>DOCX</b>, <b>DOC</b> and <b>ODT</b> documents on macOS, Windows and Linux.<br>
-  No Microsoft Office or LibreOffice needed. Your documents stay on your computer.
+  Opens and edits <b>DOCX</b>, <b>DOC</b> and <b>ODT</b> documents on macOS, Windows, Linux and Android.<br>
+  No Microsoft Office or LibreOffice needed. Your documents stay on your device.
 </p>
 
 <p align="center">
@@ -35,6 +35,8 @@ Download the package from [Releases](https://github.com/alorak/alwrite/releases)
 | **Windows** 10/11 x64 | `-setup.exe` | Unsigned, so SmartScreen may warn: **More info → Run anyway** |
 | **Ubuntu** 24.04+, **Debian** 13+, x86_64 | `.deb` | `sudo apt install ./alwrite_*_amd64.deb` |
 
+**Android** 8+ phones and tablets: on its way to Google Play. Until then every run of [Android app](https://github.com/alorak/alwrite/actions/workflows/android.yml) has an APK to try, signed with a test key.
+
 ## File formats
 
 | Format | Open | Save |
@@ -47,9 +49,9 @@ DOC and ODT files are converted when they open. Text, styles, lists, tables, pic
 
 ## AI assistant
 
-The assistant is off until you choose a provider in **Settings**: Claude, Gemini, or any server that speaks the OpenAI protocol, including local ones such as Ollama and LM Studio. You use your own API key. It is kept on your computer, in a file only your user account can read.
+The assistant is off until you choose a provider in **Settings**: Claude, Gemini, or any server that speaks the OpenAI protocol, including local ones such as Ollama and LM Studio. You use your own API key. It is kept on your computer, in a file only your user account can read, and on Android in the private storage of the app.
 
-When you send a message, the text of the open document goes to the provider you chose. Without the assistant alwrite makes no network connections.
+When you send a message, the text of the open document goes to the provider you chose. Without the assistant alwrite makes no network connections. More in the [privacy policy](PRIVACY.md).
 
 ## Shortcuts
 
@@ -73,7 +75,7 @@ npm ci
 npm run dev
 ```
 
-More in Turkish: [architecture](docs/mimari.md) and [development and releases](docs/gelistirme.md).
+More in Turkish: [architecture](docs/mimari.md), [development and releases](docs/gelistirme.md) and [Google Play](docs/google-play.md).
 
 ## License
 

@@ -145,8 +145,11 @@ export const openUrl = async (url: string): Promise<void> => {
 export const onBack = (handler: () => void): void => { if (native && isAndroid) void onBackButtonPress(handler).catch(console.error); };
 /** Android: back to where the user came from. The app and its documents stay open. */
 export const leave = async (): Promise<void> => { if (native) await invoke("leave"); };
+export interface OpenDocument { file: number | null; name: string; format: string; key: string; dirty: boolean; active: boolean }
 /** Android: what to open again if the app is ended in the background. */
-export const keepSession = async (ids: number[]): Promise<void> => { if (native) await invoke("keep_session", { ids }); };
+export const keepSession = (documents: OpenDocument[]): Promise<void> => invoke("keep_session", { documents });
+/** Android: what was open, if that has happened. Unsaved work is in the draft of that key. */
+export const lastSession = async (): Promise<OpenDocument[]> => native && isAndroid ? invoke("last_session") : [];
 /** The page is alive and will decide about closing. */
 export const closeAcknowledged = async (): Promise<void> => { if (native) await invoke("close_acknowledged"); };
 export const quit = async (): Promise<void> => { if (native) await invoke("quit_now"); };
