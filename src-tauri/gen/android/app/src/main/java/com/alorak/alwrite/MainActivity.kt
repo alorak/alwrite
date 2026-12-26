@@ -34,6 +34,9 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         // The layout of a page depends on exact widths, whatever text size the device prefers.
         webView.settings.textZoom = 100
+        // Otherwise a whole page on a phone has its text drawn wider than it was measured, with the caret beside it.
+        webView.settings.minimumFontSize = 1
+        webView.settings.minimumLogicalFontSize = 1
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         // No white flash before the page appears.
         webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)

@@ -75,6 +75,7 @@ Sayfa, dönüştürücüler ve asistan bilgisayardakiyle aynıdır. `lib.rs` iki
 - **Arka planda kapanma.** Uygulama ekrandan çıkarken taslaklar ve açık dosyaların listesi (`session.json`) yazılır. Android uygulamayı bitirip geri getirirse belgeler kaydedilmemiş değişiklikleriyle, sormadan geri gelir. Uygulama başka yoldan kapandıysa taslaklar masaüstündeki gibi sorulur.
 - **PDF.** `WebView`'ın yazdırma bağdaştırıcısı doğrudan sürülür ve bir dosyaya yazar. Gereken iki sınıfın kurucuları SDK'da gizlidir, bu yüzden `PdfPrint.kt` `android.print` paketindedir.
 - **Klavye.** Motor, yazılanı bir kare sonra çizer; ekran klavyesi ise hemen okur ve sözcükleri bozar. `android.ts` çizimi aynı olayın içinde bitirir. Metin dışına dokunmak klavyeyi açmaz, uzun basış Android'in kendi seçim menüsünü açar.
+- **Yazı boyu.** Web görünümü 8 pikselden küçük yazıyı büyütür; sayfanın tamamı telefona sığdığında satırlar hesaplanandan geniş çizilir ve imleç kayardı. `MainActivity.kt` bu alt sınırı ve sistemin yazı ölçeğini kapatır.
 - **Bayt aktarımı.** Android'in web görünümü istek gövdesini uygulamaya vermez; belgeler sayfadan base64 olarak gider.
 - **Asistan.** Sertifikalar uygulamanın içindedir (`webpki-root-certs`). Anahtarlar özel alanda durur; `allowBackup` kapalı ve `data_extraction_rules.xml` her şeyi dışarıda bırakır.
 

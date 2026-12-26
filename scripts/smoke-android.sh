@@ -133,7 +133,8 @@ start_again() { adb shell am start -a android.intent.action.MAIN -c android.inte
 type_at_start TASLAK
 adb shell input keyevent KEYCODE_BACK; sleep 1 # The keyboard.
 adb shell input keyevent KEYCODE_BACK
-wait_for "back leaves the app" front launcher
+left() { ! front $app; }
+wait_for "back leaves the app" left
 sleep 5
 adb shell am kill $app; sleep 1
 [ -z "$(adb shell pidof $app)" ] || fail "the app was not ended"
