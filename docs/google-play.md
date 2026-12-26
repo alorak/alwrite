@@ -46,7 +46,7 @@ Sürüm kodu `package.json` sürümünden gelir: `ana × 1000000 + ara × 1000 +
 | Data safety | Aşağıda |
 | Government, financial, health | Hiçbiri değil |
 
-3. **Store presence → Main store listing**: metinler `store/tr-TR` ve `store/en-US` içinde, simge `store/icon.png`, öne çıkan görsel ve ekran görüntüleri aynı klasörlerde. Kategori *Productivity*. İletişim e-postası herkese görünür; bunun için ayrı bir adres seçebilirsiniz. Kişisel hesaplarda yasal ad ve ülke de görünür.
+3. **Store presence → Main store listing**: metinler `store/tr-TR` ve `store/en-US` içinde, simge `store/icon.png`, öne çıkan görsel (`feature.png`), telefon (`phone-*.png`) ve tablet (`tablet-*.png`, 7 ve 10 inç alanlarının ikisine de) ekran görüntüleri aynı klasörlerde. Kategori *Productivity*. İletişim e-postası herkese görünür; bunun için ayrı bir adres seçebilirsiniz. Kişisel hesaplarda yasal ad ve ülke de görünür.
 4. **Testing → Internal testing**: `.aab` dosyasını yükleyin, kendinizi testçi ekleyin, telefonunuzda deneyin.
 5. Hesabınız **kişisel** ve **13 Kasım 2023'ten sonra** açıldıysa: **Closed testing** ile en az 12 testçi 14 gün kesintisiz katılmış olmalı, ardından panodan **Apply for production** istenir. Eski ve kurumsal hesaplarda bu adım yoktur.
 6. **Production → Create new release**: aynı paketi seçin, ülkeleri belirleyin, incelemeye gönderin.
