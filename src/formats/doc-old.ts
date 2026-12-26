@@ -21,7 +21,7 @@ export const isOldWord = (magic: number) => magic === 0xa5dc || magic === 0xa59b
 
 export function readOldDoc(doc: Reader): DocModel {
   const flags = doc.u16(10);
-  if (flags & 0x0100) throw new FormatError("password");
+  if (flags & 0x0100) throw new FormatError("encryption");
   const from = doc.u32(0x18);
   const length = Math.min(doc.u32(0x34), doc.length - from);
   if (length <= 0) throw new FormatError("damaged", "no text");

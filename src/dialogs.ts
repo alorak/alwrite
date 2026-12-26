@@ -3,13 +3,13 @@
 import { createStore } from "./store";
 
 export interface Choice { id: string; label: string; kind?: "primary" | "danger"; note?: string }
-export interface Question { eyebrow?: string; title: string; text: string; items?: string[]; choices: Choice[]; answer: (id: string | null) => void }
+export interface Question { eyebrow?: string; title: string; text: string; items?: string[]; choices: Choice[]; password?: boolean; answer: (id: string | null) => void }
 export interface Toast { id: number; text: string }
 
 const store = createStore<{ questions: Question[]; toast: Toast | null }>({ questions: [], toast: null });
 export const useDialogs = store.use;
 
-/** The id of the chosen button; null when the question is dismissed. */
+/** The id of the chosen button, or what was typed as the password; null when the question is dismissed. */
 export const ask = (question: Omit<Question, "answer">): Promise<string | null> => new Promise((resolve) => {
   const entry: Question = {
     ...question,

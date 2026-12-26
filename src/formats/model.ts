@@ -201,7 +201,7 @@ export const paragraph = (text = "", props: ParaProps = {}): Paragraph =>
 
 /** An error with a message key that the interface translates. */
 export class FormatError extends Error {
-  constructor(readonly code: "password" | "damaged" | "rtf" | "unknown" | "too-large", detail = "") {
+  constructor(readonly code: "password" | "wrong-password" | "encryption" | "damaged" | "rtf" | "unknown" | "too-large", detail = "") {
     super(detail ? `${code}: ${detail}` : code);
     this.name = "FormatError";
   }

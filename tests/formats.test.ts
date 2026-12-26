@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { docxToOdt, detectFormat, openDocument } from "../src/formats";
+import { docxToOdt, openDocument } from "../src/formats";
 import { unzip, zip } from "../src/formats/bytes";
 import { readDoc } from "../src/formats/doc-read";
 import { readDocx } from "../src/formats/docx-read";
 import { writeDocx } from "../src/formats/docx-write";
 import { FormatError, plainText, type DocModel, type Inline, type Paragraph, type Table } from "../src/formats/model";
 import { readOdt } from "../src/formats/odt-read";
+import { readOle } from "../src/formats/ole";
 import { parseXml, tag } from "../src/formats/xml";
 
 // rapor.docx was written by alwrite; LibreOffice made the DOC and the ODT from it.
@@ -17,15 +18,15 @@ const inlines = (model: DocModel): Inline[] => paragraphs(model).flatMap((block)
   .flatMap((item) => item.type === "link" ? [item, ...item.children] : [item]);
 const withText = (model: DocModel, text: string) => inlines(model).find((item) => item.type === "text" && item.text.includes(text)) as Extract<Inline, { type: "text" }>;
 
-const throughOdt = () => readOdt(docxToOdt(file("rapor.docx")).bytes);
+const throughOdt = () => readOdt(unzip(docxToOdt(file("rapor.docx")).bytes));
 const throughDoc = () => readDocx(openDocument(file("rapor.doc")).docx);
 const throughOdtFile = () => readDocx(openDocument(file("rapor.odt")).docx);
 
 describe.each([
   ["DOCX", () => readDocx(file("rapor.docx"))],
-  ["DOC", () => readDoc(file("rapor.doc"))],
+  ["DOC", () => readDoc(readOle(file("rapor.doc")))],
   ["DOC → DOCX", throughDoc],
-  ["ODT", () => readOdt(file("rapor.odt"))],
+  ["ODT", () => readOdt(unzip(file("rapor.odt")))],
   ["ODT → DOCX", throughOdtFile],
   ["DOCX → ODT", throughOdt],
 ])("%s", (_name, open) => {
@@ -93,11 +94,11 @@ describe.each([
   });
 });
 
-describe("detectFormat", () => {
+describe("the format of a file", () => {
   it("goes by content", () => {
-    expect(detectFormat(file("rapor.docx"))).toBe("docx");
-    expect(detectFormat(file("rapor.doc"))).toBe("doc");
-    expect(detectFormat(file("rapor.odt"))).toBe("odt");
+    expect(openDocument(file("rapor.docx")).format).toBe("docx");
+    expect(openDocument(file("rapor.doc")).format).toBe("doc");
+    expect(openDocument(file("rapor.odt")).format).toBe("odt");
   });
   it("explains what it cannot open", () => {
     const code = (bytes: Uint8Array) => { try { openDocument(bytes); } catch (error) { return (error as FormatError).code; } return "opened"; };
@@ -139,7 +140,7 @@ describe("written files", () => {
     for (const bytes of [docx, docxToOdt(docx).bytes]) {
       for (const [name, content] of Object.entries(unzip(bytes))) if (/\.(xml|rels)$/.test(name)) expect(() => parseXml(content), name).not.toThrow();
     }
-    expect(plainText(readOdt(docxToOdt(docx).bytes).sections[0]!.blocks)).toContain('a <b> & "c"  ]]>');
+    expect(plainText(readOdt(unzip(docxToOdt(docx).bytes)).sections[0]!.blocks)).toContain('a <b> & "c"  ]]>');
   });
   it("put the ODT type first and uncompressed", () => {
     const { bytes } = docxToOdt(file("rapor.docx"));
@@ -148,7 +149,7 @@ describe("written files", () => {
   it("keep repeated and leading spaces in ODT", () => {
     const model = readDocx(file("rapor.docx"));
     model.sections[0]!.blocks = [{ type: "paragraph", props: {}, children: [{ type: "text", text: "  a   b ", props: {} }, { type: "text", text: " c", props: { bold: true } }] }];
-    expect(plainText(readOdt(docxToOdt(writeDocx(model)).bytes).sections[0]!.blocks)).toBe("  a   b  c");
+    expect(plainText(readOdt(unzip(docxToOdt(writeDocx(model)).bytes)).sections[0]!.blocks)).toBe("  a   b  c");
   });
 });
 
@@ -163,7 +164,7 @@ describe("parseXml", () => {
 });
 
 // Made by hand and saved as DOC by LibreOffice: tracked deletions and a table of 40 columns.
-describe.each([["DOC", () => readDoc(file("changes.doc"))], ["DOCX", () => readDocx(file("changes.docx"))]])("%s with tracked changes", (_name, open) => {
+describe.each([["DOC", () => readDoc(readOle(file("changes.doc")))], ["DOCX", () => readDocx(file("changes.docx"))]])("%s with tracked changes", (_name, open) => {
   const model = open();
 
   it("joins paragraphs whose end was deleted, and leaves one whose end remains", () => {

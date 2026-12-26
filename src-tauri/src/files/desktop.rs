@@ -16,7 +16,7 @@ use crate::{host_action, show_window};
 
 // ---- Opening -------------------------------------------------------------
 
-const EXTENSIONS: [&str; 3] = ["docx", "doc", "odt"];
+const EXTENSIONS: [&str; 6] = ["docx", "doc", "odt", "docm", "dotx", "dotm"];
 
 /// Files the user chose. The page only receives ids, so it can never read or
 /// overwrite a path of its own.
@@ -394,6 +394,8 @@ mod tests {
             ("a.docx", true),
             ("b.DOC", true),
             ("c.odt", true),
+            ("e.docm", true),
+            ("f.dotx", true),
             ("d.sh", false),
         ] {
             fs::write(folder.join(name), b"").unwrap();

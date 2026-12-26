@@ -2,13 +2,13 @@
 
 import { Reader } from "./bytes";
 import { isOldWord, readOldDoc } from "./doc-old";
+import type { Streams } from "./ole";
 import { find, firstImage, records, shapeProperties } from "./escher";
 import {
   A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type DocModel,
   type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Row,
   type Section, type Style, type Table,
 } from "./model";
-import { readOle, type Streams } from "./ole";
 
 // Pairs of offset and size in the file information block.
 const enum Fc {
@@ -102,9 +102,7 @@ interface RawStyle { name: string; sti: number; kind: number; base: number; next
 const colorRef = (data: Reader, at: number) => data.u8(at + 3) === 0xff ? "auto"
   : [0, 1, 2].map((i) => data.u8(at + i).toString(16).padStart(2, "0")).join("").toUpperCase();
 
-export function readDoc(bytes: Uint8Array): DocModel {
-  const streams = readOle(bytes);
-  if (streams.has("EncryptedPackage")) throw new FormatError("password");
+export function readDoc(streams: Streams): DocModel {
   const main = streams.get("WordDocument")?.();
   if (!main) throw new FormatError("unknown", "no Word stream");
   const reader = new Reader(main);
@@ -133,7 +131,7 @@ class DocReader {
   constructor(private readonly doc: Reader, streams: Streams) {
     if (doc.u16(0) !== 0xa5ec) throw new FormatError("damaged", "signature");
     const flags = doc.u16(10);
-    if (flags & 0x0100) throw new FormatError("password");
+    if (flags & 0x0100) throw new FormatError("encryption");
     const table = streams.get(flags & 0x0200 ? "1Table" : "0Table") ?? streams.get("1Table") ?? streams.get("0Table");
     if (!table) throw new FormatError("damaged", "no table stream");
     this.table = new Reader(table());

@@ -1,6 +1,6 @@
 // OpenDocument text to the document model.
 
-import { imageExtension, unzip } from "./bytes";
+import { imageExtension } from "./bytes";
 import {
   A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type DocModel, type Float,
   type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Section, type Style, type Table,
@@ -28,13 +28,9 @@ const LINES: Record<string, string> = { solid: "single", double: "double", dotte
 const UNDERLINES: Record<string, string> = { solid: "single", dotted: "dotted", dash: "dash", "long-dash": "dashLong", "dot-dash": "dotDash",
   "dot-dot-dash": "dotDotDash", wave: "wave" };
 
-export function readOdt(bytes: Uint8Array): DocModel {
-  const files = unzip(bytes);
+export function readOdt(files: Record<string, Uint8Array>): DocModel {
   const content = files["content.xml"];
   if (!content) throw new FormatError("damaged", "content.xml is missing");
-  if (files["META-INF/manifest.xml"] && descendants(parseXml(files["META-INF/manifest.xml"]), "manifest:encryption-data").length) {
-    throw new FormatError("password");
-  }
   return new OdtReader(files, parseXml(content)).read();
 }
 

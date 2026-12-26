@@ -133,6 +133,8 @@ button:disabled { opacity: .5; }
 .document-view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--al-bg); }
 .document-view.in-background { visibility: hidden; }
 .format-bar { flex: none; display: flex; align-items: center; min-width: 0; padding: 0 8px; background: var(--al-surface); border-bottom: 1px solid var(--al-border); }
+/* The editor leaves these on where nothing may be changed. */
+.format-bar.locked :is(.docx-toolbar__alignment-trigger, [data-slot="list.outdent"], [data-slot="list.indent"]) { opacity: .4; pointer-events: none; }
 .format-bar .alwrite-menu { flex: none; }
 .format-bar .alwrite-toolbar { flex: 1 1 0; min-width: 0; background: var(--al-surface-2); }
 .workspace { flex: 1; min-height: 0; display: flex; }
@@ -275,6 +277,8 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 22px; }
 .setting { margin: 0 0 20px; padding: 0; border: 0; display: grid; gap: 7px; }
 .setting legend, .setting > label { padding: 0; margin-bottom: 7px; color: var(--al-text-2); font-size: 12px; font-weight: 750; }
+.password-field input:not([type="checkbox"]) { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--al-border-strong); border-radius: 8px; background: var(--al-surface-2); color: var(--al-text); font-size: 14px; }
+.dialog .password-field .check { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--al-muted); font-size: 12px; font-weight: 500; }
 .pill-tabs { display: flex; } .pill-tabs button { flex: 1; min-height: 32px; }
 .toast-region { position: fixed; z-index: 1400; left: 50%; bottom: 42px; transform: translateX(-50%); }
 .toast { max-width: min(90vw, 560px); padding: 12px 17px; border-radius: 10px; background: var(--al-toast); color: #fff; font-size: 12.5px; line-height: 1.5; text-align: center; box-shadow: 0 8px 26px var(--al-shadow); }
@@ -305,6 +309,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .android .assistant { font-size: 14.5px; } .android .assistant-input textarea { padding-right: 56px; font-size: 16px; }
 .android .send-button { width: 44px; height: 44px; right: 5px; bottom: 5px; }
 .android .change-head button { min-height: 36px; font-size: 13px; } .android .change-text { font-size: 14px; }
+.android .password-field input:not([type="checkbox"]) { height: 44px; font-size: 16px; }
 .android .dialog p { font-size: 14.5px; } .android .dialog .fine-print, .android .setting small { font-size: 12.5px; }
 .android .recent li button { min-height: 56px; }
 .android .drop-hint, .android .dropdown-panel kbd { display: none; }

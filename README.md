@@ -41,11 +41,13 @@ Download the package from [Releases](https://github.com/alorak/alwrite/releases)
 
 | Format | Open | Save |
 | --- | --- | --- |
-| **DOCX** | Yes | Into the same file |
+| **DOCX** (DOCM, DOTX, DOTM) | Yes | Into the same file |
 | **ODT** | Yes | As DOCX (recommended) or ODT; alwrite asks the first time |
 | **DOC** (Word 97–2003) | Yes | As a new DOCX; the old file is never changed |
 
-DOC and ODT files are converted when they open. Text, styles, lists, tables, pictures, notes, headers and page layout are carried over. Drawn shapes, comments and the history of tracked changes are not, and equations become text; alwrite says so when a document has them. Word 6/95 files open as plain text. Files with a password do not open.
+DOC and ODT files are converted when they open. Text, styles, lists, tables, pictures, notes, headers and page layout are carried over. Drawn shapes, comments and the history of tracked changes are not, and equations become text; alwrite says so when a document has them. Word 6/95 files open as plain text.
+
+Documents locked with a password open with it and are saved with the same password. A damaged file opens with what can be recovered from it, and saving that creates a new file.
 
 ## AI assistant
 

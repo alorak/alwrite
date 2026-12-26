@@ -56,7 +56,7 @@ export async function pickFiles(): Promise<void> {
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
-  input.accept = ".docx,.doc,.odt";
+  input.accept = ".docx,.doc,.odt,.docm,.dotx,.dotm";
   input.onchange = async () => {
     for (const file of input.files ?? []) {
       const id = nextId++;
