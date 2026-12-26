@@ -161,14 +161,20 @@ export const DEFAULT_URLS: Record<Exclude<Provider, "off">, string> = {
   claude: "https://api.anthropic.com", openai: "http://localhost:11434/v1", gemini: "https://generativelanguage.googleapis.com/v1beta",
 };
 
+/** Settings that are just being saved count already. */
+let saving: Promise<unknown> = Promise.resolve();
 export async function aiSettings(): Promise<AiSettings> {
-  if (native) return invoke("ai_settings");
+  if (native) { await saving.catch(() => {}); return invoke("ai_settings"); }
   return { provider: "off", model: "", baseUrl: "", hasKey: false, ...JSON.parse(localStorage.getItem("ai") ?? "{}") as Partial<AiSettings> };
 }
 
 /** `key`: undefined keeps the stored one, "" removes it. It cannot be read back. */
 export async function saveAiSettings(settings: Omit<AiSettings, "hasKey">, key?: string): Promise<AiSettings> {
-  if (native) return invoke("save_ai_settings", { settings, key });
+  if (native) {
+    const saved = saving.catch(() => {}).then(() => invoke<AiSettings>("save_ai_settings", { settings, key }));
+    saving = saved;
+    return saved;
+  }
   localStorage.setItem("ai", JSON.stringify(settings));
   return { ...settings, hasKey: false };
 }

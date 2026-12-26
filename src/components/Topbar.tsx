@@ -5,7 +5,7 @@ import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MoveH
 import { registerView, run, setUi, useUi } from "../actions";
 import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
 import { percent, t } from "../i18n";
-import { isMac, native } from "../platform";
+import { isAndroid, isMac, native } from "../platform";
 import { changeSettings, useCompact, useSettings } from "../settings";
 import { Dropdown, type MenuItem } from "./Dropdown";
 
@@ -21,6 +21,8 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup }: { doc: D
   const { search, assistant } = useUi();
   const { outline } = useSettings();
   const zoom = useZoom();
+  // Small screens have no room for the margins of the first.
+  const fit = isAndroid ? zoom.auto : zoom.fitToWidth;
   const compact = useCompact();
   const setMode = (mode: Doc["mode"]) => update(doc.key, { mode });
 
@@ -29,7 +31,7 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup }: { doc: D
       case "zoom-in": zoom.zoomIn(); break;
       case "zoom-out": zoom.zoomOut(); break;
       case "zoom-reset": zoom.reset(); break;
-      case "fit-width": zoom.fitToWidth(); break;
+      case "fit-width": fit(); break;
       case "print": print(); break;
       case "export-pdf": exportPdf(); break;
       case "page-setup": pageSetup(); break;
@@ -40,7 +42,7 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup }: { doc: D
   }) : undefined);
 
   const levels: (MenuItem | null)[] = [
-    { id: "fit", label: t("fitWidth"), checked: zoom.isFit, run: zoom.fitToWidth },
+    { id: "fit", label: t("fitWidth"), checked: zoom.isFit, run: fit },
     null,
     ...[0.5, 0.75, 1, 1.25, 1.5, 2].map((level) => ({ id: String(level), label: percent(level), checked: !zoom.isFit && Math.abs(zoom.zoom - level) < 0.005, run: () => zoom.setZoom(level) })),
   ];

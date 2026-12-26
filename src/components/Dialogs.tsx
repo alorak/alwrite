@@ -13,14 +13,16 @@ export function Dialog({ eyebrow, title, onClose, className = "", children }: { 
     (dialog.querySelector<HTMLElement>(".dialog-actions .primary-button") ?? dialog).focus();
     return () => dialog.close();
   }, []);
+  // A field keeps what was typed when it loses the focus, so that has to happen first.
+  const close = () => { if (element.current!.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); onClose(); };
   return (
     <dialog ref={element} tabIndex={-1} className={`dialog ${className}`} aria-label={title}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div className="dialog-body">
         <div className="dialog-top">
           <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label={t("close")}><X /></button>
+          <button type="button" className="icon-button" onClick={close} aria-label={t("close")}><X /></button>
         </div>
         {children}
       </div>
