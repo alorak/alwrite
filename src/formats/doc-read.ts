@@ -7,7 +7,7 @@ import { find, firstImage, records, shapeProperties } from "./escher";
 import {
   A4, FormatError, emptySection, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
   type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Row,
-  type Section, type Style, type Table, type Tracked, type LineNumbers,
+  type Section, type Style, type Table, type Tracked, type LineNumbers, type Margins, SIDES, shareMargins,
 } from "./model";
 
 // Pairs of offset and size in the file information block.
@@ -30,6 +30,9 @@ const LINES: Record<number, string> = { 1: "single", 2: "thick", 3: "double", 5:
   25: "threeDEngrave", 26: "outset", 27: "inset" };
 const FAMILIES = [undefined, "roman", "swiss", "modern", "script", "decorative"] as const;
 const JUSTIFY = ["left", "center", "right", "justify", "justify", "justify"] as const;
+
+/** What Word has in the "Table Normal" style, left and right in a cell. */
+const DEFAULT_GAP = 108;
 
 type Sprm = { op: number; at: number; size: number };
 
@@ -85,6 +88,11 @@ interface TableRow {
   header?: boolean;
   height?: number;
   align?: "left" | "center" | "right";
+  /** Half the space between two cells: the margin left and right, unless `margins` says otherwise. */
+  gap?: number;
+  margins?: Margins;
+  /** Margins that single cells have of their own. */
+  own?: Margins[];
 }
 
 interface ParaState extends ParaProps {
@@ -714,6 +722,13 @@ class DocReader {
         case 0x244c: state.innerRowEnd = byte() !== 0; break;
         case 0x5400: case 0x548a: row().align = (["left", "center", "right"] as const)[data.u16(sprm.at)]; break;
         case 0x3404: row().header = byte() !== 0; break;
+        case 0x9602: row().gap = data.u16(sprm.at); break;
+        case 0xd634: row().margins = { ...row().margins, ...this.margins(data, sprm) }; break;
+        case 0xd632: {
+          const own = (row().own ??= []);
+          for (let i = byte(); i < Math.min(data.u8(sprm.at + 1), 64); i++) own[i] = { ...own[i], ...this.margins(data, sprm) };
+          break;
+        }
         case 0x9407: row().height = Math.abs(data.s16(sprm.at)) || undefined; break;
         case 0xd608: this.tableCells(row(), data, sprm); break;
         case 0xd605: row().borders = this.sides(sprm, 4, (at) => this.border80(data, at)); break;
@@ -751,6 +766,12 @@ class DocReader {
           break;
       }
     }
+  }
+
+  private margins(data: Reader, sprm: Sprm): Margins {
+    const [sides, unit, size] = [data.u8(sprm.at + 2), data.u8(sprm.at + 3), data.u16(sprm.at + 4)];
+    if (unit !== 0 && unit !== 3) return {};
+    return Object.fromEntries(SIDES.filter((_, bit) => sides & (1 << bit)).map((side) => [side, unit ? size : 0]));
   }
 
   private sides(sprm: Sprm, step: number, read: (at: number) => Border | undefined): Borders {
@@ -899,10 +920,12 @@ class DocReader {
     const first = rows[0]!.layout;
     const table: Table = {
       type: "table", columns: edges.slice(1).map((edge, i) => edge - edges[i]!), align: first.align,
-      indent: first.align && first.align !== "left" ? undefined : (first.edges[0] ?? 0) + 108 || undefined,
+      indent: first.align && first.align !== "left" ? undefined : first.edges[0],
       borders: first.borders, rows: [],
     };
     for (const { layout, change, cells } of rows) {
+      const beside = layout.gap ?? DEFAULT_GAP;
+      const margins: Margins = { top: 0, left: beside, bottom: 0, right: beside, ...layout.margins };
       const row: Row = { ...change, header: layout.header, height: layout.height, cells: [] };
       cells.forEach((blocks, i) => {
         const info = layout.cells[i];
@@ -918,6 +941,7 @@ class DocReader {
         if (info?.vertical === 1) cell.merge = "continue";
         else if (info && info.vertical >= 2) cell.merge = "start";
         if (info?.align) cell.align = info.align === 1 ? "center" : "bottom";
+        cell.margins = { ...margins, ...layout.own?.[i] };
         if (info) cell.borders = compact(info.borders);
         row.cells.push(cell);
       });
@@ -927,6 +951,7 @@ class DocReader {
       const count = Math.max(1, ...table.rows.map((row) => row.cells.length));
       table.columns = Array.from({ length: count }, () => Math.round(9000 / count));
     }
+    shareMargins(table);
     return table;
   }
 

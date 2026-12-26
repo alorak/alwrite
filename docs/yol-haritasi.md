@@ -8,13 +8,13 @@ Amaç Word'ün tamamı değil: başka bir ofis programı olmadan her belgeyi **d
 
 | Alan | Var | Eksik |
 | --- | --- | --- |
-| Dosya | DOCX, DOC, ODT; parolalı, korumalı ve bozuk belgeler; PDF; son belgeler; kurtarma | Parola koymak ve kaldırmak, şablonlar, RTF, düz metin |
-| Yazı | Yazı tipi, boyut, renk, bağlantı, biçim boyacısı, yazı efektleri | Yazım denetimi, simge ekleme, gizli yazı |
+| Dosya | DOCX, DOC, ODT; parolalı, korumalı ve bozuk belgeler; parola koyma ve kaldırma; PDF; son belgeler; kurtarma | Şablonlar, RTF, düz metin |
+| Yazı | Yazı tipi, boyut, renk, bağlantı, biçim boyacısı, yazı efektleri, simgeler | Yazım denetimi, gizli yazı |
 | Paragraf | Stiller, listeler, girinti, aralık | Stil oluşturup değiştirmek, heceleme |
-| Sayfa | Boyut, kenar boşluğu, bölüm sonu, üst ve alt bilgi, filigran, satır numaraları | Sütun sayısını ve sayfa kenarlığını değiştirmek (ikisi de görünür) |
+| Sayfa | Boyut, kenar boşluğu, bölüm sonu, üst ve alt bilgi, filigran, satır numaraları, sütunlar, sayfa kenarlığı | Farklı genişlikte sütun, resimli kenarlık |
 | Nesne | Tablo, resim, metin kutusu, denklem gösterimi, grafikler ve verileri | Yeni grafik ve denklem ekleme, SmartArt ve şekil düzenleme |
 | Başvuru | İçindekiler, dipnot, son not, yer imi | Resim ve tablo yazısı, çapraz başvuru, kaynakça, dizin |
-| İnceleme | Yorumlar, değişiklik izleme, kabul ve ret, yapay zekâ önerileri | Belge karşılaştırma, sözcük sayısı |
+| İnceleme | Yorumlar, değişiklik izleme, kabul ve ret, yapay zekâ önerileri, sözcük sayısı | Belge karşılaştırma |
 | Posta | – | Adres mektup birleştirme, zarf ve etiket |
 | Ortak çalışma | – | Aynı anda düzenleme, sürüm geçmişi |
 
@@ -40,16 +40,14 @@ Büyüklük: K küçük, O orta, B büyük.
 | ✓ DOC ve ODT'deki yorum ve değişiklikler | O | Dönüştürürken taşınır |
 | ✓ Satır numaraları ve yazı efektleri | K | Hukuk ve tez belgelerinde geçer |
 
-### 2. Günlük yazım
+### 2. Günlük yazım (bitti)
 
 | İş | Büyüklük | Not |
 | --- | --- | --- |
-| Yazım denetimi | O | Sistemin sözlüğüyle. Türkçe desteği üç sistemde ayrı ayrı denenmeli |
-| Sözcük ve karakter sayısı | K | Seçim için de |
-| Simge ve özel karakter ekleme | K | |
-| Sütun sayısı ve sayfa kenarlığı | K | |
-| Parola koymak ve kaldırmak | K | Şifreleme hazır, yalnızca pencere gerekli |
-| Yeni belge şablonları | K | Mektup, özgeçmiş, tutanak |
+| ✓ Sözcük ve karakter sayısı | K | Seçim için de |
+| ✓ Simge ve özel karakter ekleme | K | |
+| ✓ Sütun sayısı ve sayfa kenarlığı | K | |
+| ✓ Parola koymak ve kaldırmak | K | DOCX ve ODT |
 
 ### 3. Tez ve rapor
 
@@ -71,7 +69,16 @@ Büyüklük: K küçük, O orta, B büyük.
 | ✓ Yazarken değişiklikleri izlemek | B | |
 | İki belgeyi karşılaştırmak | B | |
 
-### 5. İstek gelirse
+### 5. Uzun vade
+
+Şimdilik istenmiyor, ileride yeniden bakılacak.
+
+| İş | Büyüklük | Not |
+| --- | --- | --- |
+| Yazım denetimi | O | Sistemin sözlüğüyle. Türkçe desteği üç sistemde ayrı ayrı denenmeli |
+| Yeni belge şablonları | K | Mektup, özgeçmiş, tutanak |
+
+### 6. İstek gelirse
 
 Adres mektup birleştirme, SmartArt ve şekil düzenleme, RTF, dizin, sürüm geçmişi.
 

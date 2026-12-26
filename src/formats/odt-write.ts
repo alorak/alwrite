@@ -4,7 +4,7 @@ import { imageExtension, zip } from "./bytes";
 import type {
   Block, Border, Borders, CharProps, DocModel, ImageData, Inline, ListDef, Paragraph, ParaProps, Revision, Section, Style, Table, Tracked,
 } from "./model";
-import { AUTO_DISTANCE, sameRevision } from "./model";
+import { AUTO_DISTANCE, SIDES, sameRevision } from "./model";
 import { escapeXml, tag } from "./xml";
 
 const URN = "urn:oasis:names:tc:opendocument:xmlns:";
@@ -258,11 +258,21 @@ class OdtWriter {
       })) } : { margin, style: "" };
     };
     const [header, footer] = [side("header"), side("footer")];
+    // The margin ends at the border here, and what is left up to the text is padding.
+    const margins = { top: header.margin, bottom: footer.margin, left: section.left, right: section.right };
+    const { lines, gap } = section.border ?? { lines: {}, gap: {} };
+    const padding: Record<string, string> = {};
+    for (const side of SIDES) {
+      if (!lines[side]) continue;
+      const outside = Math.min(margins[side], gap[side] ?? 0);
+      padding[`fo:padding-${side}`] = cm(margins[side] - outside);
+      margins[side] = outside;
+    }
     return tag("style:page-layout", { "style:name": name },
       tag("style:page-layout-properties", {
         "fo:page-width": cm(section.width), "fo:page-height": cm(section.height),
         "style:print-orientation": section.width > section.height ? "landscape" : "portrait",
-        "fo:margin-top": cm(header.margin), "fo:margin-bottom": cm(footer.margin), "fo:margin-left": cm(section.left), "fo:margin-right": cm(section.right),
+        ...Object.fromEntries(SIDES.map((side) => [`fo:margin-${side}`, cm(margins[side])])), ...(section.border && borderAttrs(lines)), ...padding,
       }, this.model.sections.length === 1 && section.columns > 1 && columns(section)), header.style, footer.style);
   }
 
@@ -475,8 +485,9 @@ class OdtWriter {
           bottom: cell.borders?.bottom ?? (y + down < table.rows.length ? insideH : bottom),
           right: cell.borders?.right ?? (x < row.cells.length - 1 ? insideV : right),
         };
+        const inside = { ...table.margins, ...cell.margins };
         const cellStyle = this.styles.name("Cell", (name) => tag("style:style", { "style:name": name, "style:family": "table-cell" },
-          tag("style:table-cell-properties", { "fo:padding-left": "0.19cm", "fo:padding-right": "0.19cm", "fo:padding-top": "0cm", "fo:padding-bottom": "0cm",
+          tag("style:table-cell-properties", { ...Object.fromEntries(SIDES.map((side) => [`fo:padding-${side}`, cm(inside[side] ?? 0)])),
             "fo:background-color": cell.background && `#${cell.background.toLowerCase()}`,
             "style:vertical-align": cell.align === "center" ? "middle" : cell.align, ...borderAttrs(edges) })));
         return tag("table:table-cell", { "table:style-name": cellStyle, "table:number-columns-spanned": cell.span > 1 ? cell.span : undefined,
@@ -601,7 +612,8 @@ function splitLink(item: Inline): Inline[] {
 const length = (value: number | undefined) => value === undefined ? undefined : cm(value);
 const display = (name: string) => { const heading = /^heading ([1-9])$/i.exec(name)?.[1]; return heading ? `Heading ${heading}` : name; };
 
-const columns = (section: Section) => tag("style:columns", { "fo:column-count": section.columns, "fo:column-gap": cm(section.columnGap) });
+const columns = (section: Section) => tag("style:columns", { "fo:column-count": section.columns, "fo:column-gap": cm(section.columnGap) },
+  section.columnLine && tag("style:column-sep", { "style:width": "0.018cm", "style:color": "#000000", "style:height": "100%", "style:style": "solid" }));
 
 function borderAttrs(borders: Borders | undefined): Record<string, string | undefined> {
   const write = (border: Border | undefined) => {

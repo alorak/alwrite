@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/editor.png" width="860" alt="A document open in alwrite, with its toolbar and headings">
+  <img src="docs/images/editor.png" width="860" alt="A report open in alwrite, with its headings, a chart, a tracked change and comments">
 </p>
 
 ## Features
@@ -21,11 +21,16 @@
 - Comments and tracked changes beside the page: write and answer comments, accept or reject changes, track what you type
 - Charts, from columns to surfaces, treemaps and waterfalls, with their data open to editing; line numbers and text effects
 - Opens ready to edit. A **View** mode for reading, which can also be the default
-- Several documents in tabs, headings pane, find, zoom, page setup, printing and PDF export
+- Several documents in tabs, headings pane, find, zoom, page setup, columns, page borders, printing and PDF export
+- Word and character count, also of the selection; symbols and special characters
 - Saves into the same DOCX file, and keeps ODT files as ODT if you want
 - Recovers unsaved work after a crash
 - Optional **AI assistant**: it suggests changes, and you accept or reject each one
 - Light and dark theme, English and Turkish
+
+<p align="center">
+  <img src="docs/images/tabs.png" width="860" alt="Four documents open in tabs, in the dark theme: DOCX, DOC and an ODT in front">
+</p>
 
 ## Installation
 
@@ -49,7 +54,7 @@ Download the package from [Releases](https://github.com/alorak/alwrite/releases)
 
 DOC and ODT files are converted when they open. Text, styles, lists, tables, pictures, notes, headers, page layout, comments and tracked changes are carried over. Drawn shapes are not, and equations become text; alwrite says so when a document has them. Word 6/95 files open as plain text.
 
-Documents locked with a password open with it and are saved with the same password. A damaged file opens with what can be recovered from it, and saving that creates a new file.
+Documents locked with a password open with it and are saved with the same password. You can also set, change or remove a password. A damaged file opens with what can be recovered from it, and saving that creates a new file.
 
 ## AI assistant
 

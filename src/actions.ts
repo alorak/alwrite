@@ -6,7 +6,7 @@ import * as platform from "./platform";
 import { changeSettings, getSettings, isCompact } from "./settings";
 import { createStore } from "./store";
 
-export type Panel = "settings" | "about" | null;
+export type Panel = "settings" | "about" | "word-count" | "symbols" | "password" | null;
 const store = createStore<{ panel: Panel; search: boolean; assistant: boolean; /** On phones, where the list covers the page. */ review: boolean }>({ panel: null, search: false, assistant: false, review: false });
 export const useUi = store.use;
 export const setUi = store.set;
@@ -38,6 +38,8 @@ export function run(action: string) {
     case "close-app": void closeApp(); break;
     case "search": if (doc) store.set({ search: true }); break;
     case "assistant": if (doc) store.set({ assistant: !store.get().assistant }); break;
+    case "word-count": case "password": if (doc) store.set({ panel: action }); break;
+    case "symbols": if (doc?.mode === "edit") store.set({ panel: action }); break;
     case "settings": case "about": store.set({ panel: action }); break;
   }
 }

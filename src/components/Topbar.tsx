@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { selectCurrentPage } from "./selectors";
 import { useEditorState, useZoom } from "@docx-editor.dev/react";
-import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, PenLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
+import { BookOpen, ChevronDown, Ellipsis, FileDown, FilePlus2, FileText, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, PenLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, LockKeyhole, WholeWord, X } from "lucide-react";
 import { registerView, run, setUi, useUi } from "../actions";
 import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
 import { percent, t } from "../i18n";
@@ -91,7 +91,10 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review
       ...(compact ? [{ id: "print", label: t("print"), icon: <Printer />, run: () => run("print") }] : []),
       { id: "exportPdf", label: t("exportPdf"), icon: <FileDown />, shortcut: key("P", true), run: () => run("export-pdf") },
       { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
-      { id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) },
+      { id: "password", label: t(doc.secret ? "passwordMenuChange" : "passwordMenu"), icon: <LockKeyhole />, run: () => run("password") },
+      { id: "count", label: t("wordCount"), icon: <WholeWord />, run: () => run("word-count") },
+      // On a phone the list of changes has it, and the menu has to fit the screen.
+      ...(compact ? [] : [{ id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) }]),
       ...(compact ? [
         null,
         { id: "outline", label: t("outline"), icon: <PanelLeft />, run: () => changeSettings({ outline: !outline }) },
@@ -123,14 +126,23 @@ export function Tabs() {
   // The braces matter: newer browsers return a promise here, which React would call as the cleanup.
   useEffect(() => { void strip.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active, docs.length]);
   if (docs.length < 2) return null;
+  const list: MenuItem[] = docs.map((doc) => ({
+    id: doc.key, label: doc.name, icon: <FileText className={`format-icon ${doc.format}`} />, checked: doc.key === active, run: () => activate(doc.key),
+  }));
   return (
-    <div ref={strip} className="tabs" role="tablist">
-      {docs.map((doc) => (
-        <div key={doc.key} className={`tab${doc.key === active ? " active" : ""}`} onAuxClick={(event) => { if (event.button === 1) void closeDocument(doc.key); }}>
-          <button type="button" role="tab" aria-selected={doc.key === active} title={doc.name} onClick={() => activate(doc.key)}>{doc.name}{doc.dirty && <span className="dirty-dot" />}</button>
-          <button type="button" className="tab-close" aria-label={`${t("close")}: ${doc.name}`} onClick={() => void closeDocument(doc.key)}><X /></button>
-        </div>
-      ))}
+    <div className="tabs">
+      <div ref={strip} className="tab-strip" role="tablist">
+        {docs.map((doc) => (
+          <div key={doc.key} className={`tab${doc.key === active ? " active" : ""}`} onAuxClick={(event) => { if (event.button === 1) void closeDocument(doc.key); }}>
+            <button type="button" role="tab" aria-selected={doc.key === active} title={doc.name} onClick={() => activate(doc.key)}>
+              <FileText className={`format-icon ${doc.format}`} aria-hidden /><span className="tab-name">{doc.name}</span>
+            </button>
+            {doc.dirty && <span className="dirty-dot" title={t("unsaved")} role="img" aria-label={t("unsaved")} />}
+            <button type="button" className="tab-close" aria-label={`${t("close")}: ${doc.name}`} onClick={() => void closeDocument(doc.key)}><X /></button>
+          </div>
+        ))}
+      </div>
+      <Dropdown label={t("openDocuments")} className="tab-count" button={<>{isAndroid ? docs.length : t("documentCount", docs.length)}<ChevronDown /></>} items={list} />
     </div>
   );
 }

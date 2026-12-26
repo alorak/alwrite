@@ -24,8 +24,10 @@ export interface Doc {
   tracked: boolean;
   tracking: boolean;
   losses: Loss[];
-  /** The password that opened it. Files and drafts are written with it again. */
-  readonly secret: Secret | null;
+  /** The password that opened it or was set since. Files and drafts are written with it. */
+  secret: Secret | null;
+  /** Set or removed here and not in the file yet. */
+  newSecret: boolean;
   /** The file was damaged; it is never overwritten with what was left of it. */
   repaired: boolean;
   lossesSeen: boolean;
@@ -66,7 +68,7 @@ const reason = (error: unknown) => (error instanceof FormatError ? t(ERRORS[erro
 function add(doc: Pick<Doc, "name" | "file" | "format" | "bytes"> & Partial<Doc>) {
   const { docs } = store.get();
   const entry: Doc = {
-    key: crypto.randomUUID(), undo: null, tracked: false, tracking: doc.tracked ?? false, losses: [], secret: null, repaired: false, lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
+    key: crypto.randomUUID(), undo: null, tracked: false, tracking: doc.tracked ?? false, losses: [], secret: null, newSecret: false, repaired: false, lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
   };
   // An untouched new document gives way to the first real one.
   const kept = docs.filter((other) => other.file !== null || other.dirty || other.changes > 0 || entry.file === null);
@@ -178,6 +180,13 @@ export async function stopProtection(key: string) {
   }
 }
 
+/** The file gets the password, or loses it, when it is saved the next time. */
+export function setPassword(key: string, password: string | null) {
+  update(key, { secret: password === null ? null : { password }, newSecret: true });
+  changed(key);
+  toast(t(password === null ? "passwordRemoved" : "passwordAdded"));
+}
+
 /** False when the user backed out or it failed. */
 export async function save(key: string, saveAs = false): Promise<boolean> {
   const doc = get(key);
@@ -231,7 +240,7 @@ export async function save(key: string, saveAs = false): Promise<boolean> {
       }
     }
     const dirty = get(key)!.changes !== changes;
-    update(key, { file, name, format, dirty, repaired: false, keepOdt: format === "odt" });
+    update(key, { file, name, format, dirty, newSecret: false, repaired: false, keepOdt: format === "odt" });
     if (!dirty) await platform.removeDraft(key).catch(console.error);
     toast(converted?.losses.length ? t("odtLosses", describeLosses(converted.losses)) : t("saved", name));
     return true;

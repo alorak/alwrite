@@ -2,10 +2,10 @@
 
 import { imageExtension, zip } from "./bytes";
 import type {
-  Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Paragraph,
+  Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Margins, Paragraph,
   ParaProps, Revision, Section, Table, Tracked,
 } from "./model";
-import { sameRevision } from "./model";
+import { SIDES, sameRevision, type PageBorder } from "./model";
 import { XML_HEAD, escapeXml, tag } from "./xml";
 
 const NS = {
@@ -196,8 +196,9 @@ class DocxWriter {
       tag("w:pgSz", { "w:w": section.width, "w:h": section.height, "w:orient": section.width > section.height ? "landscape" : undefined }),
       tag("w:pgMar", { "w:top": section.top, "w:right": section.right, "w:bottom": section.bottom, "w:left": section.left,
         "w:header": section.headerDistance, "w:footer": section.footerDistance, "w:gutter": 0 }),
+      section.border && pageBorder(section, section.border),
       lines && tag("w:lnNumType", { "w:countBy": lines.every, "w:start": lines.first > 1 ? lines.first - 1 : undefined, "w:distance": lines.distance, "w:restart": lines.restart }),
-      tag("w:cols", { "w:num": section.columns > 1 ? section.columns : undefined, "w:space": section.columnGap }),
+      tag("w:cols", { "w:num": section.columns > 1 ? section.columns : undefined, "w:space": section.columnGap, "w:sep": section.columnLine ? 1 : undefined }),
       (section.header.first || section.footer.first) && tag("w:titlePg"));
   }
 
@@ -230,7 +231,8 @@ class DocxWriter {
         table.align && table.align !== "left" && tag("w:jc", { "w:val": table.align }),
         table.indent !== undefined && tag("w:tblInd", { "w:w": Math.round(table.indent), "w:type": "dxa" }),
         optional("w:tblBorders", borders(table.borders)),
-        tag("w:tblLayout", { "w:type": "fixed" })),
+        tag("w:tblLayout", { "w:type": "fixed" }),
+        optional("w:tblCellMar", margins(table.margins))),
       tag("w:tblGrid", null, ...table.columns.map((width) => tag("w:gridCol", { "w:w": Math.round(width) }))),
       ...table.rows.map((row) => {
         let column = 0;
@@ -246,6 +248,7 @@ class DocxWriter {
                 cell.merge && tag("w:vMerge", { "w:val": cell.merge === "start" ? "restart" : "continue" }),
                 optional("w:tcBorders", borders(cell.borders)),
                 cell.background && shade(cell.background),
+                optional("w:tcMar", margins(cell.margins)),
                 cell.align && tag("w:vAlign", { "w:val": cell.align })),
               this.blocks(cell.blocks, part, true));
           }));
@@ -416,10 +419,23 @@ function charProps(props: CharProps): string {
   ].filter(Boolean).join("");
 }
 
+/** Word counts at most 31 points, either from the edge of the page or from the text. */
+function pageBorder(section: Section, { lines, gap }: PageBorder): string {
+  const fromPage = SIDES.every((side) => (gap[side] ?? 0) <= 31 * 20);
+  return tag("w:pgBorders", { "w:offsetFrom": fromPage ? "page" : "text" }, ...SIDES.map((side) => {
+    const line = lines[side];
+    const space = fromPage ? gap[side] ?? 0 : section[side] - (gap[side] ?? 0);
+    return line && tag(`w:${side}`, { "w:val": line.style, "w:sz": line.size, "w:space": Math.min(31, Math.max(0, Math.round(space / 20))), "w:color": line.color });
+  }));
+}
+
 function borders(set: Borders | undefined): string {
   const names = { top: "top", left: "left", bottom: "bottom", right: "right", insideH: "insideH", insideV: "insideV" } as const;
   return (Object.keys(names) as (keyof Borders)[]).map((side) => set?.[side] && border(names[side], set[side]!)).filter(Boolean).join("");
 }
+
+const margins = (set: Margins | undefined) =>
+  SIDES.map((side) => set?.[side] !== undefined && tag(`w:${side}`, { "w:w": Math.round(set[side]!), "w:type": "dxa" })).filter(Boolean).join("");
 
 const border = (name: string, { style, size, color }: Border) =>
   tag(`w:${name}`, { "w:val": style, "w:sz": style === "none" ? 0 : Math.max(2, size), "w:space": 0, "w:color": color });

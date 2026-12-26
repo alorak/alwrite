@@ -9,6 +9,8 @@
   --al-danger-text: #b92b47; --al-danger-soft: #fff0f3; --al-danger-border: #f4bdc9;
   --al-warn-text: #8a5310; --al-warn-soft: #fff7e8; --al-warn-border: #f0d9ad;
   --al-ok-text: #1d6b50; --al-ok-soft: #ebf8f2; --al-ok-border: #b5dfcd;
+  --al-groove: #dde4f0; --al-tab: #ebeff7; --al-tab-hover: #f6f8fc; --al-tab-line: #cfd8e7;
+  --al-docx: #2f62e0; --al-doc: #7a4fd0; --al-odt: #16805d;
   --al-shadow: rgb(23 43 77 / .15); --al-overlay: #e9eff9de; --al-toast: #23334b;
   color-scheme: light;
   font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif;
@@ -23,6 +25,8 @@
   --al-danger-text: #ff93a4; --al-danger-soft: #3c212b; --al-danger-border: #70394a;
   --al-warn-text: #f0b676; --al-warn-soft: #382b1a; --al-warn-border: #6b4f2c;
   --al-ok-text: #8fd0b8; --al-ok-soft: #17332a; --al-ok-border: #2b5a4a;
+  --al-groove: #0b0e14; --al-tab: #141923; --al-tab-hover: #1e2532; --al-tab-line: #262f3e;
+  --al-docx: #7fa2ff; --al-doc: #b99bff; --al-odt: #67c9a4;
   --al-shadow: rgb(0 0 0 / .45); --al-overlay: #12161fde; --al-toast: #35435c;
   color-scheme: dark;
 }
@@ -97,8 +101,15 @@ button:disabled { opacity: .5; }
 .zoom-value { min-width: 47px; padding: 0 3px; font-weight: 700; font-size: 12px; }
 
 .dropdown-panel {
-  position: fixed; z-index: 1100; min-width: 200px; max-width: calc(100vw - 16px); max-height: 78vh; overflow-y: auto; padding: 5px;
-  border: 1px solid var(--al-border); border-radius: 11px; background: var(--al-surface); box-shadow: 0 13px 32px var(--al-shadow), 0 2px 8px var(--al-shadow);
+  position: fixed; z-index: 1100; min-width: 200px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 5px;
+  /* A shadow at the lower or upper edge says that the list goes on there; the ends cover it. */
+  background:
+    linear-gradient(var(--al-surface) 45%, transparent) top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--al-surface) 55%) bottom / 100% 36px no-repeat local,
+    linear-gradient(var(--al-shadow), transparent) top / 100% 14px no-repeat scroll,
+    linear-gradient(transparent, var(--al-shadow)) bottom / 100% 14px no-repeat scroll,
+    var(--al-surface);
+  border: 1px solid var(--al-border); border-radius: 11px; box-shadow: 0 13px 32px var(--al-shadow), 0 2px 8px var(--al-shadow);
 }
 .dropdown-panel button { width: 100%; min-height: 36px; padding: 7px 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 7px; background: transparent; color: var(--al-text-2); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
 .dropdown-panel button:is(:hover, :focus-visible):not(:disabled), .dropdown-panel button[aria-checked="true"] { background: var(--al-accent-soft); color: var(--al-accent-text); outline: 0; }
@@ -109,25 +120,36 @@ button:disabled { opacity: .5; }
 .dropdown-panel kbd { font: inherit; font-size: 11px; color: var(--al-faint); }
 
 /* ---- Tabs ---- */
-/* One surface with the bar above and the tools below. A single line runs under the tabs and
-   around the active one, which opens into what belongs to it. */
+/* The tabs lie in a groove like cards. The active one has the colour of what is below, and opens into it. */
+.tabs { position: relative; flex: none; display: flex; align-items: flex-end; height: 41px; padding-right: 8px; background: var(--al-groove); user-select: none; -webkit-user-select: none; }
 .topbar:has(+ .tabs) { border-bottom-color: transparent; }
-.tabs { flex: none; display: flex; padding: 0 10px; overflow-x: auto; scrollbar-width: none; background: var(--al-surface); box-shadow: inset 0 -1px var(--al-border); }
-.tab { position: relative; min-width: 92px; flex: 0 1 184px; display: flex; align-items: center; height: 35px; padding: 0 6px 0 0; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--al-muted); }
-.tab > button:first-child { min-width: 0; flex: 1; align-self: stretch; padding: 0 4px 0 13px; border: 0; background: none; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab:not(.active):hover { color: var(--al-text); }
-/* Hovering fills a shape inside the strip, so that only the active tab touches the line. */
-.tab:not(.active)::before { content: ""; position: absolute; z-index: 0; inset: 3px 3px 4px; border-radius: 7px; }
-.tab:not(.active):hover::before { background: var(--al-surface-2); }
-.tab > * { position: relative; z-index: 1; }
-/* A short line between two tabs that are both at rest. */
-.tab:not(.active):not(:hover) + .tab:not(.active):not(:hover)::after { content: ""; position: absolute; left: -1px; top: 10px; bottom: 10px; width: 1px; background: var(--al-border-strong); opacity: .7; }
-.tab.active { background: var(--al-surface); border-color: var(--al-border); box-shadow: inset 0 2px var(--al-accent-text); color: var(--al-text); }
+/* The tab says it already. */
+.topbar:has(+ .tabs) :is(.file-label, .format-chip) { display: none; }
+/* Without the tools below, a thin shelf is what the active tab opens into. */
+.tabs:not(:has(+ .format-bar)) { height: 45px; border-bottom: 4px solid var(--al-surface); }
+.tab-strip { min-width: 0; flex: 1 1 0; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px; overflow-x: auto; scroll-padding: 0 12px; scrollbar-width: none; }
+.tab {
+  position: relative; min-width: 116px; flex: 0 1 236px; height: 31px; margin-bottom: 4px; padding-right: 5px; display: flex; align-items: center;
+  border-radius: 8px; background: var(--al-tab); box-shadow: inset 0 0 0 1px var(--al-tab-line); color: var(--al-muted); transition: background .15s, color .15s;
+}
+.tab:not(.active):hover { background: var(--al-tab-hover); color: var(--al-text); }
+.tab > button:first-child { min-width: 0; flex: 1; align-self: stretch; padding: 0 4px 0 10px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: inherit; background: none; font-size: 12px; font-weight: 550; text-align: left; }
+.tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab.active { height: 36px; margin-bottom: 0; padding-bottom: 1px; border-radius: 9px 9px 0 0; background: var(--al-surface); box-shadow: inset 0 2px var(--al-accent-text); color: var(--al-text); }
 .tab.active > button:first-child { font-weight: 700; }
-.tabs:has(+ .workspace) .tab.active { background: var(--al-canvas); }
-.tabs:has(+ .notice) .tab.active { background: var(--al-warn-soft); }
-.tab-close { flex: none; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .65; }
+/* The curves with which it widens into the surface below. */
+.tab.active::before, .tab.active::after { content: ""; position: absolute; bottom: 0; width: 8px; height: 8px; pointer-events: none; }
+.tab.active::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 7.5px, var(--al-surface) 8px); }
+.tab.active::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--al-surface) 8px); }
+.tab .dirty-dot { flex: none; margin: 0 4px 0 2px; }
+.tab-close { flex: none; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .6; }
 .tab-close:is(:hover, :focus-visible) { background: var(--al-surface-3); opacity: 1; } .tab-close svg { width: 13px; height: 13px; }
+/* Blue for DOCX, violet for DOC, green for ODT. */
+.format-icon { flex: none; width: 15px; height: 15px; stroke-width: 2; color: var(--al-docx); }
+.format-icon.doc { color: var(--al-doc); } .format-icon.odt { color: var(--al-odt); }
+/* How many documents are open, and which; also those that the strip has no room for. */
+.tab-count { flex: none; height: 27px; margin-bottom: 7px; padding: 0 6px 0 9px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--al-text-2); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+.tab-count:is(:hover, [aria-expanded="true"]) { background: var(--al-tab-hover); color: var(--al-text); } .tab-count svg { width: 14px; height: 14px; }
 
 /* ---- Document ---- */
 .document-view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--al-bg); }
@@ -138,6 +160,9 @@ button:disabled { opacity: .5; }
 .format-bar .alwrite-menu { flex: none; }
 .format-bar .alwrite-toolbar { flex: 1 1 0; min-width: 0; background: var(--al-surface-2); }
 .workspace { flex: 1; min-height: 0; display: flex; }
+.status-bar { flex: none; height: 26px; display: flex; align-items: center; padding: 0 8px; background: var(--al-surface); border-top: 1px solid var(--al-border); }
+.status-bar button { height: 22px; display: flex; align-items: center; gap: 14px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--al-muted); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.status-bar button:hover { background: var(--al-surface-2); color: var(--al-text); }
 .canvas { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .alwrite-viewport { flex: 1; min-height: 0; background: var(--al-canvas) radial-gradient(var(--al-canvas-dot) .8px, transparent .8px) 0 0 / 19px 19px; }
 
@@ -298,6 +323,15 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .dialog p.fine-print, .setting small { color: var(--al-faint); font-size: 11.5px; line-height: 1.55; }
 .dialog ul { margin: 0 0 18px; padding-left: 20px; font-size: 13px; line-height: 1.7; }
 .licenses { max-height: 300px; margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--al-border); border-radius: 9px; background: var(--al-surface-2); color: var(--al-text-2); font: 11px/1.5 ui-monospace, "SF Mono", Consolas, monospace; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.counts { width: 100%; margin: 0 0 16px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.counts :is(th, td) { padding: 8px 0; border-bottom: 1px solid var(--al-border); text-align: right; } .counts th { color: var(--al-muted); font-weight: 500; } .counts th[scope=row] { text-align: left; }
+.symbol-dialog { width: min(520px, calc(100vw - 30px)); }
+.symbol-groups { max-height: min(430px, 55dvh); margin: 0 -8px 14px; padding: 0 8px; overflow-y: auto; }
+.symbol-groups h3 { margin: 0 0 7px; color: var(--al-muted); font-size: 12px; font-weight: 600; } .symbol-groups section + section { margin-top: 15px; }
+.symbol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(33px, 1fr)); gap: 4px; }
+.symbol-grid button { height: 33px; padding: 0; border: 1px solid var(--al-border); border-radius: 7px; background: var(--al-surface-2); color: var(--al-text); font: inherit; font-size: 16px; cursor: pointer; }
+.symbol-grid button:hover { border-color: var(--al-accent); }
+.android .symbol-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } .android .symbol-grid button { height: 44px; font-size: 19px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 22px; }
 .setting { margin: 0 0 20px; padding: 0; border: 0; display: grid; gap: 7px; }
 .setting legend, .setting > label { padding: 0; margin-bottom: 7px; color: var(--al-text-2); font-size: 12px; font-weight: 750; }
@@ -319,7 +353,8 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 .android .zoom-field { height: 42px; } .android .zoom-field button { height: 38px; min-width: 38px; }
 .android .dropdown-panel button { min-height: 48px; gap: 14px; padding: 7px 14px; font-size: 14.5px; }
 .android .dropdown-icon svg { width: 20px; height: 20px; }
-.android .tab { height: 44px; min-width: 124px; } .android .tab > button:first-child { font-size: 13px; }
+.android .tabs { height: 53px; } .android .tabs:not(:has(+ .format-bar)) { height: 57px; } .android .tab { height: 42px; min-width: 136px; } .android .tab.active { height: 48px; } .android .tab > button:first-child { font-size: 13px; }
+.android .tab-count { height: 42px; margin-bottom: 5px; padding: 0 8px; font-size: 13px; }
 .android .tab-close { width: 36px; height: 36px; } .android .tab-close svg { width: 16px; height: 16px; }
 .android .outline-link { padding-block: 12px; font-size: 14px; }
 .android .remark { font-size: 14px; } .android .remark-head strong { font-size: 13px; } .android .remark-head time { font-size: 11.5px; } .android .review-option { min-height: 44px; font-size: 13.5px; } .android .remark-composer textarea { font-size: 16px; } .android .remark-action { min-width: 40px; height: 40px; font-size: 13px; }
@@ -347,7 +382,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 @media (max-width: 720px) and (pointer: coarse) {
   .file-label { flex: 1 1 0; }
   .toolbar-spacer { display: none; }
-  .topbar:not(:has(.file-label)) .toolbar-spacer { display: block; }
+  .topbar:is(:not(:has(.file-label)), :has(+ .tabs)) .toolbar-spacer { display: block; }
   .save-button { width: 44px; padding: 0 !important; } .save-button span { display: none; }
   /* The panels lie over the document, which would be too narrow beside them. */
   .workspace { position: relative; }

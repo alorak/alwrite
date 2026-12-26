@@ -5,6 +5,7 @@
 
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { attribute, child, children, type Element } from "./charts/read";
+import { setSection } from "./sections";
 
 type Surface = NonNullable<DocxEditorInstance["surface"]>;
 type Layout = ReturnType<Surface["layout"]>;
@@ -177,11 +178,10 @@ export function lineNumbersAt(editor: DocxEditorInstance): LineNumbers | null {
 /** Every line or none, for the whole document; what else is set for a section stays. */
 export function setLineNumbers(editor: DocxEditorInstance, restart: LineNumbers["restart"] | null): boolean {
   const before = lineNumbersAt(editor);
-  const lineNumbers = restart && {
-    countBy: before?.every ?? 1, restart,
+  const values = {
+    countBy: before?.every ?? 1, restart: restart!,
     ...(before && before.first > 1 ? { start: before.first - 1 } : {}),
     ...(before?.distance ? { distance: Math.round(before.distance * 20) } : {}),
   };
-  // Our own addition to the command, see scripts/patch-editor.mjs.
-  return editor.surface!.setSectionProperties({ lineNumbers } as Parameters<Surface["setSectionProperties"]>[0]);
+  return setSection(editor.surface!, { lnNumType: restart && { values } });
 }
