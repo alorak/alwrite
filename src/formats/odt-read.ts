@@ -2,7 +2,7 @@
 
 import { imageExtension } from "./bytes";
 import {
-  A4, FormatError, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
+  A4, FormatError, SIDES, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
   type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Section,
   type Style, type Table, type Tracked, type LineNumbers, AUTO_DISTANCE,
 } from "./model";
@@ -378,9 +378,20 @@ class OdtReader {
     section.right = length(attrs["fo:margin-right"]) ?? all ?? 1134;
     section.top = length(attrs["fo:margin-top"]) ?? all ?? 1134;
     section.bottom = length(attrs["fo:margin-bottom"]) ?? all ?? 1134;
+    const edges = borders(attrs) ?? {};
+    for (const side of SIDES) {
+      const line = edges[side];
+      if (line && line.style !== "none") {
+        section.border ??= { lines: {}, gap: {} };
+        section.border.lines[side] = line;
+        section.border.gap[side] = section[side];
+      }
+      section[side] += length(attrs[`fo:padding-${side}`]) ?? length(attrs["fo:padding"]) ?? 0;
+    }
     const columns = child(child(layout, "style:page-layout-properties"), "style:columns");
     section.columns = Math.max(1, Number(columns?.attrs["fo:column-count"] ?? 1));
     section.columnGap = length(columns?.attrs["fo:column-gap"]) ?? 0;
+    if (section.columns > 1 && child(columns, "style:column-sep")) section.columnLine = true;
     if (page) {
       const outer = this.styles;
       this.styles = this.pageStyles;

@@ -187,6 +187,11 @@ export interface HeaderFooter {
 /** Numbers beside the lines: at every so many, counted from `first`. Without a `distance` it is up to the program. */
 export interface LineNumbers { every: number; first: number; distance?: number; restart: "newPage" | "newSection" | "continuous" }
 
+/** `gap` is from the edge of the page to the line, for every side that has one. */
+export interface PageBorder { lines: Borders; gap: Partial<Record<Side, number>> }
+export type Side = "top" | "left" | "bottom" | "right";
+export const SIDES: Side[] = ["top", "left", "bottom", "right"];
+
 export interface Section {
   start: "nextPage" | "continuous" | "evenPage" | "oddPage";
   width: number;
@@ -199,6 +204,9 @@ export interface Section {
   footerDistance: number;
   columns: number;
   columnGap: number;
+  /** A line between the columns. */
+  columnLine?: boolean;
+  border?: PageBorder;
   lineNumbers?: LineNumbers;
   header: HeaderFooter;
   footer: HeaderFooter;

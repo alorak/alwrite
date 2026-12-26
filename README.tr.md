@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/editor.png" width="860" alt="alwrite'ta açık bir belge, araç çubuğu ve başlıklar">
+  <img src="docs/images/editor.tr.png" width="860" alt="alwrite'ta açık bir rapor: başlıklar, grafik, izlenen bir değişiklik ve yorumlar">
 </p>
 
 ## Özellikler
@@ -21,11 +21,16 @@
 - Yorumlar ve izlenen değişiklikler sayfanın yanında: yorum yazıp yanıtlayın, değişiklikleri kabul ya da reddedin, yazdıklarınızı izletin
 - Sütundan yüzeye, ağaç haritasına ve şelaleye grafikler, verileri değiştirilebilir; satır numaraları ve yazı efektleri
 - Belge düzenlemeye hazır açılır. Okumak için **Görüntüle** modu vardır, istenirse varsayılan yapılır
-- Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı, yazdırma ve PDF olarak dışa aktarma
+- Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı, sütunlar, sayfa kenarlığı, yazdırma ve PDF olarak dışa aktarma
+- Belgenin ya da seçimin sözcük ve karakter sayısı; simgeler ve özel karakterler
 - DOCX aynı dosyaya kaydedilir, ODT istenirse ODT kalır
 - Çökme sonrası kaydedilmemiş işi kurtarır
 - İsteğe bağlı **yapay zekâ asistanı**: değişiklik önerir, her birini siz onaylar ya da reddedersiniz
 - Açık ve koyu tema, Türkçe ve İngilizce arayüz
+
+<p align="center">
+  <img src="docs/images/tabs.tr.png" width="860" alt="Koyu temada sekmelerde dört belge: DOCX, DOC ve öndeki ODT">
+</p>
 
 ## Kurulum
 
@@ -49,7 +54,7 @@ Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indir
 
 DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler, sayfa düzeni, yorumlar ve izlenen değişiklikler taşınır. Çizim şekilleri taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. Word 6/95 dosyaları düz metin olarak açılır.
 
-Parolayla kilitli belgeler parolasıyla açılır ve aynı parolayla kaydedilir. Bozuk dosyaların kurtarılabilen kısmı açılır; kaydedince yeni bir dosya oluşur.
+Parolayla kilitli belgeler parolasıyla açılır ve aynı parolayla kaydedilir. Parola koymak, değiştirmek ve kaldırmak da mümkündür. Bozuk dosyaların kurtarılabilen kısmı açılır; kaydedince yeni bir dosya oluşur.
 
 ## Yapay zekâ asistanı
 

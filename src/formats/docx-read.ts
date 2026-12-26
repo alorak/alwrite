@@ -3,7 +3,7 @@
 
 import { imageExtension, unzip } from "./bytes";
 import {
-  FormatError, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
+  FormatError, SIDES, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
   type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Section,
   type Style, type Table, type Tracked,
 } from "./model";
@@ -341,6 +341,17 @@ class DocxReader {
     section.footerDistance = number(margin["w:footer"]) ?? section.footerDistance;
     section.columns = Math.max(1, number(columns["w:num"]) ?? 1);
     section.columnGap = number(columns["w:space"]) ?? 708;
+    if (section.columns > 1 && /^(1|true|on)$/.test(columns["w:sep"] ?? "")) section.columnLine = true;
+    const frame = child(element, "w:pgBorders");
+    const edges = borders(frame) ?? {};
+    for (const side of SIDES) {
+      const line = edges[side];
+      if (!line || line.style === "none") continue;
+      const space = (number((child(frame, `w:${side}`))?.attrs["w:space"]) ?? 0) * 20;
+      section.border ??= { lines: {}, gap: {} };
+      section.border.lines[side] = line;
+      section.border.gap[side] = frame!.attrs["w:offsetFrom"] === "page" ? space : Math.max(0, section[side] - space);
+    }
     const lines = child(element, "w:lnNumType")?.attrs ?? {};
     const every = number(lines["w:countBy"]);
     // Word stores one less than the first number.

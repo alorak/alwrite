@@ -5,7 +5,7 @@ import type {
   Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Paragraph,
   ParaProps, Revision, Section, Table, Tracked,
 } from "./model";
-import { sameRevision } from "./model";
+import { SIDES, sameRevision, type PageBorder } from "./model";
 import { XML_HEAD, escapeXml, tag } from "./xml";
 
 const NS = {
@@ -196,8 +196,9 @@ class DocxWriter {
       tag("w:pgSz", { "w:w": section.width, "w:h": section.height, "w:orient": section.width > section.height ? "landscape" : undefined }),
       tag("w:pgMar", { "w:top": section.top, "w:right": section.right, "w:bottom": section.bottom, "w:left": section.left,
         "w:header": section.headerDistance, "w:footer": section.footerDistance, "w:gutter": 0 }),
+      section.border && pageBorder(section, section.border),
       lines && tag("w:lnNumType", { "w:countBy": lines.every, "w:start": lines.first > 1 ? lines.first - 1 : undefined, "w:distance": lines.distance, "w:restart": lines.restart }),
-      tag("w:cols", { "w:num": section.columns > 1 ? section.columns : undefined, "w:space": section.columnGap }),
+      tag("w:cols", { "w:num": section.columns > 1 ? section.columns : undefined, "w:space": section.columnGap, "w:sep": section.columnLine ? 1 : undefined }),
       (section.header.first || section.footer.first) && tag("w:titlePg"));
   }
 
@@ -414,6 +415,16 @@ function charProps(props: CharProps): string {
     props.background && shade(props.background),
     props.vertical && tag("w:vertAlign", { "w:val": props.vertical === "super" ? "superscript" : "subscript" }),
   ].filter(Boolean).join("");
+}
+
+/** Word counts at most 31 points, either from the edge of the page or from the text. */
+function pageBorder(section: Section, { lines, gap }: PageBorder): string {
+  const fromPage = SIDES.every((side) => (gap[side] ?? 0) <= 31 * 20);
+  return tag("w:pgBorders", { "w:offsetFrom": fromPage ? "page" : "text" }, ...SIDES.map((side) => {
+    const line = lines[side];
+    const space = fromPage ? gap[side] ?? 0 : section[side] - (gap[side] ?? 0);
+    return line && tag(`w:${side}`, { "w:val": line.style, "w:sz": line.size, "w:space": Math.min(31, Math.max(0, Math.round(space / 20))), "w:color": line.color });
+  }));
 }
 
 function borders(set: Borders | undefined): string {

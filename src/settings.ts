@@ -13,10 +13,12 @@ export interface Settings {
   changes: boolean;
   /** Stands next to comments and tracked changes; empty until it is needed. */
   author: string;
+  /** Inserted lately, the last one first. */
+  symbols: string[];
 }
 
 const KEY = "settings";
-const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false, review: true, changes: true, author: "" };
+const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false, review: true, changes: true, author: "", symbols: [] };
 const listeners = new Set<() => void>();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 

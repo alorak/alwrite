@@ -3,9 +3,12 @@ import { FileUp } from "lucide-react";
 import { getUi, onKeyDown, runOnce, setUi, useUi } from "./actions";
 import { Dialogs } from "./components/Dialogs";
 import { DocumentView } from "./components/DocumentView";
+import { PasswordDialog } from "./components/PasswordDialog";
 import { SettingsDialog, AboutDialog } from "./components/Settings";
+import { SymbolDialog } from "./components/SymbolDialog";
 import { Topbar } from "./components/Topbar";
 import { Welcome } from "./components/Welcome";
+import { WordCountDialog } from "./components/WordCount";
 import { openDropped, start, useDocuments } from "./documents";
 import { t, useLanguage } from "./i18n";
 import { onHostAction, setTitle } from "./platform";
@@ -61,6 +64,9 @@ export function App() {
       {dropping && <div className="drop-overlay"><div><FileUp size={62} strokeWidth={1.4} /><strong>{t("dropHere")}</strong><small>DOCX · DOC · ODT</small></div></div>}
       {panel === "settings" && <SettingsDialog />}
       {panel === "about" && <AboutDialog />}
+      {doc && panel === "word-count" && <WordCountDialog doc={doc} />}
+      {doc && panel === "symbols" && <SymbolDialog doc={doc} />}
+      {doc && panel === "password" && <PasswordDialog doc={doc} />}
       <Dialogs />
     </div>
   );

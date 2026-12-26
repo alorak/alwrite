@@ -20,13 +20,14 @@ import { choosePdf, isAndroid, isMac, printPage, writePdf } from "../platform";
 import { displayMode, MODULES, useRemarks } from "../review";
 import { changeSettings, useCompact, useDark, useSettings } from "../settings";
 import { askAuthor } from "../tracking";
-import { FormatExtras } from "./FormatExtras";
+import { FormatExtras, InsertExtras } from "./FormatExtras";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
 import { ReviewPane } from "./ReviewPane";
 import { SearchPanel } from "./SearchPanel";
 import { selectChart, selectFailure, selectHasSelection, selectLocked, selectProtection, selectViewing } from "./selectors";
 import { Tabs, Topbar } from "./Topbar";
+import { StatusBar } from "./WordCount";
 
 const CATALOGS = { en, tr };
 const LOCALES = { en: "en-US", tr: "tr-TR" };
@@ -56,7 +57,7 @@ function EditorToolbar({ pageSetup }: { pageSetup: () => void }) {
   const locked = useEditorState(selectLocked);
   return (
     <div className={locked ? "format-bar locked" : "format-bar"}>
-      <Menu t={translate} preset={false} onPageSetup={pageSetup} className="alwrite-menu"><Menu.Insert /><Menu.Format><FormatExtras /></Menu.Format></Menu>
+      <Menu t={translate} preset={false} onPageSetup={pageSetup} className="alwrite-menu"><Menu.Insert><InsertExtras /></Menu.Insert><Menu.Format><FormatExtras /></Menu.Format></Menu>
       {/* Zoom is in the bar above; reviewing has a pane. */}
       <Toolbar t={translate} className="alwrite-toolbar">
         <Toolbar.Group id="zoom" hidden />
@@ -78,7 +79,7 @@ function Notice({ children, onClose }: { children: ReactNode; onClose: () => voi
 function LossNotice({ doc }: { doc: Doc }) {
   const texts = [
     ...(doc.repaired ? [t("repairedNotice")] : []),
-    ...(doc.secret ? [t("secretNotice")] : []),
+    ...(doc.secret && !doc.newSecret ? [t("secretNotice")] : []),
     ...(doc.format === "doc" ? [t("docNotice")] : []),
     ...(doc.losses.length ? [`${t("lossTitle")}. ${t("lossIntro", describeLosses(doc.losses))}`] : []),
   ];
@@ -185,6 +186,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
           : showReview && <ReviewPane doc={doc} remarks={remarks} composing={composing} setComposing={setComposing} onClose={() => openReview(false)} />}
         {assistant && <AssistantPanel doc={doc} />}
       </div>
+      {!compact && <StatusBar active={active} />}
       <DocxEditor.PageSetupDialog open={pageSetup} onClose={() => setPageSetup(false)} />
       {printing && <PrintView bytes={printing.bytes} changes={changes} output={(width, height) => printing.pdf ? writePdf(printing.pdf, width, height) : printPage(width, height)} onDone={printed} />}
     </>

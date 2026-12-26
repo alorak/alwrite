@@ -19,6 +19,7 @@ const PAGE_ACTIONS: &[&str] = &[
     "fit-width",
     "new",
     "page-setup",
+    "password",
     "print",
     "redo",
     "save",
@@ -28,6 +29,7 @@ const PAGE_ACTIONS: &[&str] = &[
     "settings",
     "toggle-mode",
     "undo",
+    "word-count",
     "zoom-in",
     "zoom-out",
     "zoom-reset",
@@ -63,6 +65,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         )?)
         .separator()
         .item(&item("page-setup", t("Page Setup…"), None)?)
+        .item(&item("password", t("Password…"), None)?)
         .item(&item("print", t("Print…"), Some("CmdOrCtrl+P"))?)
         .separator()
         .item(&item("close", t("Close"), Some("CmdOrCtrl+W"))?);
@@ -101,6 +104,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             Some("CmdOrCtrl+Shift+E"),
         )?)
         .item(&item("assistant", t("Assistant"), None)?)
+        .item(&item("word-count", t("Word Count…"), None)?)
         .separator()
         .item(&item("zoom-in", t("Zoom In"), Some("CmdOrCtrl+="))?)
         .item(&item("zoom-out", t("Zoom Out"), Some("CmdOrCtrl+-"))?)

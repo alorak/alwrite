@@ -47,6 +47,7 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 | `components/PrintView.tsx` | Yazdırma ve PDF |
 | `components/ReviewPane.tsx`, `review.ts`, `tracking.ts` | Yorumlar ve izlenen değişiklikler |
 | `line-numbers.ts`, `effects.ts` | Satır numaraları ve yazı efektleri |
+| `sections.ts`, `word-count.ts` | Sütunlar ve sayfa kenarlığı; sözcük sayısı |
 | `charts/` | Grafikler |
 | `page-breaks.ts` | WebKit'in sayfa sonu karakterini kutu olarak çizmesini önleyen boş yazı tipi |
 | `styles.css` | alpdf'in tasarım dili; roller `--al-*`, motorunkiler `--doc-*` |
@@ -60,6 +61,8 @@ Motorun ücretsiz sürümü bunları dosyada korur ama göstermez. Açık lisans
 - İzleme açıkken düzenleyici motorun öneri kipinde çalışır; ad bir kez sorulur. Belge izleme istiyor ve ad yoksa uyarı çıkar. Yazdırma ve PDF ekranda görünen hâli verir.
 - **Satır numaraları.** Motor çizmez. `line-numbers.ts` hazır sayfa düzeninden sayar ve sayıyı satıra `data-line-number` olarak yazar; görüntü CSS'ten gelir, metne girmez. Word ilk sayının bir eksiğini saklar.
 - **Yazı efektleri.** `effects.ts` motorun okuma ve çizme yerine `patch-editor.mjs` ile takılır. Yansıma WebKit'in PDF'inde siyah kutuya dönüştüğü için kâğıtta ters çevrilmiş harflerle çizilir. Bulanık gölge ve parlama, Chromium'un (Windows, Android) PDF'inde macOS Önizleme'de dolu kutu göründüğü için harflerin arkasına resim olarak konur.
+- **Sütunlar ve sayfa kenarlığı.** Motor ikisini de çizer ama değiştirmez. `sections.ts`, motorun bölüm komutuna `patch-editor.mjs` ile eklenen `section` alanını kullanır; satır numaraları da oradan yazılır. Sütunlar imlecin bölümüne, kenarlık bütün belgeye uygulanır.
+- **Sözcük sayısı.** `word-count.ts` Word gibi boşluklardan böler, izlenerek silinen metni saymaz. Ağacın değişmeyen paragrafları yeniden sayılmaz.
 
 ### Yazdırma ve PDF
 

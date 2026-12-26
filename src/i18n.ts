@@ -22,6 +22,10 @@ const en = {
   matches: "{0} of {1}", noMatches: "No matches", previous: "Previous", next: "Next", replaced: "{0} matches replaced",
   saved: "Saved: {0}", saveFailed: "Could not save: {0}", openFailed: "Could not open {0}: {1}",
   errorPassword: "The document is password protected.", errorEncryption: "It is locked with a kind of encryption alwrite does not know. Remove the password in the program it was made with.",
+  wordCount: "Word count", pageCount: "Pages", words: "Words", characters: "Characters (with spaces)", charactersNoSpaces: "Characters (no spaces)", paragraphs: "Paragraphs", selection: "Selection", wholeDocument: "Document", countWords: "{0} words", countCharacters: "{0} characters", wordCountHint: "Tables, text boxes, footnotes and endnotes count, headers and footers do not. Neither does text deleted with changes tracked.",
+  symbols: "Symbols", symbolMenu: "Symbol…", symbolsHint: "Click a symbol to insert it where the caret is.", symbolInserted: "Inserted: {0}", symbolRefused: "Nothing can be inserted here.", symbolsRecent: "Used lately", symbolsCommon: "Common", symbolsCurrency: "Currency", symbolsMath: "Mathematics", symbolsArrows: "Arrows", symbolsShapes: "Shapes", symbolsGreek: "Greek letters", symbolsLetters: "Other letters",
+  columns: "Columns", columnsOne: "One", columnsTwo: "Two", columnsThree: "Three", columnsLine: "Line between", pageBorder: "Page border", borderNone: "None", borderThin: "Thin line", borderThick: "Thick line", borderDouble: "Double line", borderDashed: "Dashed line",
+  passwordMenu: "Set password…", passwordMenuChange: "Change or remove password…", passwordSet: "Set password", passwordChange: "Change password", passwordRemove: "Remove password", passwordNew: "New password", passwordAgain: "Password again", passwordDifferent: "The two are not the same.", passwordSetText: "The document only opens with this password, in other programs too. Nobody can recover it if it is forgotten.", passwordAdded: "The password takes effect when the document is saved.", passwordRemoved: "The password is gone once the document is saved.",
   passwordTitle: "Password needed", passwordText: "“{0}” is locked with a password.", passwordWrong: "That password does not open “{0}”. Capital letters matter.", password: "Password", showPassword: "Show the password",
   secretNotice: "This document has a password. Saving keeps the same password.",
   repairedNotice: "The file was damaged or could not be read completely. What could be saved from it is shown; saving creates a new file and leaves the original alone.",
@@ -91,6 +95,10 @@ const tr: Record<TextKey, string> = {
   matches: "{0} / {1}", noMatches: "Sonuç yok", previous: "Önceki", next: "Sonraki", replaced: "{0} eşleşme değiştirildi",
   saved: "Kaydedildi: {0}", saveFailed: "Kaydedilemedi: {0}", openFailed: "{0} açılamadı: {1}",
   errorPassword: "Belge parola korumalı.", errorEncryption: "alwrite'ın tanımadığı bir şifrelemeyle kilitlenmiş. Parolasını oluşturulduğu programda kaldır.",
+  wordCount: "Sözcük sayısı", pageCount: "Sayfa", words: "Sözcük", characters: "Karakter (boşluklu)", charactersNoSpaces: "Karakter (boşluksuz)", paragraphs: "Paragraf", selection: "Seçim", wholeDocument: "Belge", countWords: "{0} sözcük", countCharacters: "{0} karakter", wordCountHint: "Tablolar, metin kutuları, dipnotlar ve son notlar sayılır; üst ve alt bilgiler sayılmaz. Değişiklik izlenirken silinen metin de sayılmaz.",
+  symbols: "Simgeler", symbolMenu: "Simge…", symbolsHint: "İmlecin olduğu yere eklemek için bir simgeye tıkla.", symbolInserted: "Eklendi: {0}", symbolRefused: "Buraya bir şey eklenemiyor.", symbolsRecent: "Son kullanılanlar", symbolsCommon: "Sık kullanılanlar", symbolsCurrency: "Para birimleri", symbolsMath: "Matematik", symbolsArrows: "Oklar", symbolsShapes: "Şekiller", symbolsGreek: "Yunan harfleri", symbolsLetters: "Diğer harfler",
+  columns: "Sütunlar", columnsOne: "Bir", columnsTwo: "İki", columnsThree: "Üç", columnsLine: "Araya çizgi", pageBorder: "Sayfa kenarlığı", borderNone: "Yok", borderThin: "İnce çizgi", borderThick: "Kalın çizgi", borderDouble: "Çift çizgi", borderDashed: "Kesikli çizgi",
+  passwordMenu: "Parola koy…", passwordMenuChange: "Parolayı değiştir veya kaldır…", passwordSet: "Parola koy", passwordChange: "Parolayı değiştir", passwordRemove: "Parolayı kaldır", passwordNew: "Yeni parola", passwordAgain: "Parola (yeniden)", passwordDifferent: "İki parola aynı değil.", passwordSetText: "Belge, diğer programlarda da yalnızca bu parolayla açılır. Unutulan parolayı kimse geri getiremez.", passwordAdded: "Parola, belge kaydedilince geçerli olur.", passwordRemoved: "Belge kaydedilince parola kalkar.",
   passwordTitle: "Parola gerekiyor", passwordText: "“{0}” parolayla kilitli.", passwordWrong: "Bu parola “{0}” belgesini açmadı. Büyük küçük harf önemlidir.", password: "Parola", showPassword: "Parolayı göster",
   secretNotice: "Bu belgenin parolası var. Kaydedince aynı parola korunur.",
   repairedNotice: "Dosya bozuktu veya tamamı okunamadı. Kurtarılabilen kısmı gösteriliyor; kaydedince yeni bir dosya oluşur, özgün dosyaya dokunulmaz.",
@@ -178,6 +186,7 @@ export function setLanguage(language: Language) {
 export const fill = (text: string, values: (string | number)[]) => text.replace(/\{(\d)\}/g, (_, index) => String(values[Number(index)] ?? ""));
 export const t = (key: TextKey, ...values: (string | number)[]) => fill((onAndroid && ANDROID[current][key]) || LANGUAGES[current][key], values);
 
+export const formatNumber = (value: number) => new Intl.NumberFormat(current).format(value);
 export const percent = (zoom: number) => new Intl.NumberFormat(current, { style: "percent" }).format(zoom);
 
 /** Re-renders with the language; use it once near the top. */

@@ -1,9 +1,11 @@
-// What we add to the Format menu of the editor.
+// What we add to the Insert and Format menus of the editor.
 
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { DocxEditor, useDocxEditor } from "@docx-editor.dev/react";
 import type { Effects } from "../effects";
-import { t } from "../i18n";
+import { t, type TextKey } from "../i18n";
+import { run } from "../actions";
+import { columnsAt, PAGE_BORDERS, pageBorderAt, setColumns, setPageBorder, type PageBorder } from "../sections";
 import { lineNumbersAt, setLineNumbers, type LineNumbers } from "../line-numbers";
 
 const { Menu } = DocxEditor;
@@ -50,14 +52,56 @@ function LineNumberRows() {
   return choices.map(([restart, label]) => <Menu.Row key={label} selected active={now === restart} disabled={locked} onSelect={() => choose(editor, () => { if (now !== restart) setLineNumbers(editor, restart); })}>{label}</Menu.Row>);
 }
 
+function ColumnRows() {
+  const editor = useDocxEditor();
+  const surface = editor?.surface;
+  if (!surface) return null;
+  const now = columnsAt(surface);
+  const locked = surface.editingMode() === "view";
+  const names: TextKey[] = ["columnsOne", "columnsTwo", "columnsThree"];
+  return (
+    <>
+      {names.map((name, index) => <Menu.Row key={name} selected active={now.count === index + 1} disabled={locked} onSelect={() => choose(editor, () => { if (now.count !== index + 1) setColumns(surface, { ...now, count: index + 1 }); })}>{t(name)}</Menu.Row>)}
+      <Menu.Separator />
+      <Menu.Row active={now.line} disabled={locked || now.count < 2} onSelect={() => choose(editor, () => setColumns(surface, { ...now, line: !now.line }))}>{t("columnsLine")}</Menu.Row>
+    </>
+  );
+}
+
+const BORDER_NAMES: Record<PageBorder, TextKey> = { none: "borderNone", thin: "borderThin", thick: "borderThick", double: "borderDouble", dashed: "borderDashed" };
+
+function PageBorderRows() {
+  const editor = useDocxEditor();
+  const surface = editor?.surface;
+  if (!surface) return null;
+  const now = pageBorderAt(surface);
+  const locked = surface.editingMode() === "view";
+  return PAGE_BORDERS.map((border) => <Menu.Row key={border} selected active={now === border} disabled={locked} onSelect={() => choose(editor, () => setPageBorder(surface, border))}>{t(BORDER_NAMES[border])}</Menu.Row>);
+}
+
 /** In the grid of the icons beside them, 0 -960 960 960. */
 const LETTER = ["M140-160l230-600h110l230 600H596l-54-150H308l-54 150H140Zm202-245h166l-83-232-83 232Z", "M800-840l32 78 78 32-78 32-32 78-32-78-78-32 78-32 32-78Z"];
 const NUMBERED = ["M360-680v-80h480v80H360Zm0 240v-80h480v80H360Zm0 240v-80h480v80H360ZM150-640v-160h70v160h-70Zm0 240v-160h70v160h-70Zm0 240v-160h70v160h-70Z"];
+
+const COLUMNS = ["M120-160v-640h720v640H120Zm80-80h240v-480H200v480Zm320 0h240v-480H520v480Z"];
+const FRAME = ["M160-80v-800h640v800H160Zm80-80h480v-640H240v640Zm60-60v-520h360v520H300Zm50-50h260v-420H350v420Z"];
+
+export const InsertExtras = () => {
+  const editor = useDocxEditor();
+  return (
+    <>
+      <Menu.Separator />
+      <Menu.Row disabled={editor?.surface?.editingMode() === "view"} onSelect={() => choose(editor!, () => run("symbols"))}>{t("symbolMenu")}</Menu.Row>
+    </>
+  );
+};
 
 export const FormatExtras = () => (
   <>
     <Menu.Separator />
     <Menu.Submenu label={t("textEffects")} paths={LETTER}><EffectRows /></Menu.Submenu>
     <Menu.Submenu label={t("lineNumbers")} paths={NUMBERED}><LineNumberRows /></Menu.Submenu>
+    <Menu.Submenu label={t("columns")} paths={COLUMNS}><ColumnRows /></Menu.Submenu>
+    <Menu.Submenu label={t("pageBorder")} paths={FRAME}><PageBorderRows /></Menu.Submenu>
   </>
 );

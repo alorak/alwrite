@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { selectCurrentPage } from "./selectors";
 import { useEditorState, useZoom } from "@docx-editor.dev/react";
-import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, PenLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
+import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, PenLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, LockKeyhole, WholeWord, X } from "lucide-react";
 import { registerView, run, setUi, useUi } from "../actions";
 import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
 import { percent, t } from "../i18n";
@@ -91,6 +91,8 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review
       ...(compact ? [{ id: "print", label: t("print"), icon: <Printer />, run: () => run("print") }] : []),
       { id: "exportPdf", label: t("exportPdf"), icon: <FileDown />, shortcut: key("P", true), run: () => run("export-pdf") },
       { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
+      { id: "password", label: t(doc.secret ? "passwordMenuChange" : "passwordMenu"), icon: <LockKeyhole />, run: () => run("password") },
+      { id: "count", label: t("wordCount"), icon: <WholeWord />, run: () => run("word-count") },
       { id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) },
       ...(compact ? [
         null,

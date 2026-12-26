@@ -61,16 +61,16 @@ const PATCHES = [{
     ['e.horizontalScalePercent!==100&&(o.transformOrigin="left",o.transform=`scaleX(${e.horizontalScalePercent/100})`);}', 'e.horizontalScalePercent!==100&&(o.transformOrigin="left",o.transform=`scaleX(${e.horizontalScalePercent/100})`);e.effects&&globalThis.alwriteEffects?.draw(o,e,n);}'],
   ],
 }, {
-  // Lets the commands of the engine write the classic effects, and the line numbers of a section:
-  // `lineNumbers` holds the attributes of w:lnNumType, or null to take them away.
-  name: "writing text effects and line numbers",
-  marker: "alwriteLineNumbers",
+  // Lets the commands of the engine write the classic effects, and more parts of a section than
+  // the size of its pages: `section` holds elements by their name, see src/sections.ts.
+  name: "writing text effects and sections",
+  marker: "alwriteSection",
   edits: [
     ['dstrike","highlight","vertAlign","position","caps","smallCaps","spacing","w","kern"]', 'dstrike","highlight","vertAlign","position","caps","smallCaps","spacing","w","kern","outline","shadow","emboss","imprint"]'],
-    ["&&!cC(t)||!W7(t)", "&&!cC(t)&&t.lineNumbers===void 0||!W7(t)"],
-    ["if(!o&&!i&&t.breakType===void 0&&s.every", "if(!o&&!i&&t.breakType===void 0&&t.lineNumbers===void 0&&s.every"],
-    ['c=z7(c,t,o,u=>zE(u,"pgNumType"))', 'c=alwriteLineNumbers(z7(c,t,o,u=>zE(u,"pgNumType")),t.lineNumbers,o)'],
-    ["function jMe(e,t,n,r,o){", 'function alwriteLineNumbers(e,t,n){if(t===void 0)return e;let r=e.filter(o=>o.localName!=="lnNumType");if(t)r.splice(zE(r,"lnNumType"),0,io(n(),"lnNumType",Object.entries(t).map(([o,i])=>Qt(o,String(i))),[]));return r}function jMe(e,t,n,r,o){'],
+    ["&&!cC(t)||!W7(t)", "&&!cC(t)&&t.section===void 0||!W7(t)"],
+    ["if(!o&&!i&&t.breakType===void 0&&s.every", "if(!o&&!i&&t.breakType===void 0&&t.section===void 0&&s.every"],
+    ['c=z7(c,t,o,u=>zE(u,"pgNumType"))', 'c=alwriteSection(z7(c,t,o,u=>zE(u,"pgNumType")),t.section,o)'],
+    ["function jMe(e,t,n,r,o){", 'function alwriteSection(e,t,n){let r=(o,i,a=[])=>io(n(),o,Object.entries(i).map(([l,s])=>Qt(l,String(s))),a.map(([l,s])=>r(l,s)));for(let[o,i]of Object.entries(t??{})){e=e.filter(a=>a.localName!==o);i&&e.splice(zE(e,o),0,r(o,i.values,i.children))}return e}function jMe(e,t,n,r,o){'],
   ],
 }, {
   // Clearing the formatting takes the effects of Word 2010 along, as in Word.
