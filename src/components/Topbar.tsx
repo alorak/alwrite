@@ -1,0 +1,110 @@
+import { useEffect } from "react";
+import { selectCurrentPage } from "./selectors";
+import { useEditorState, useZoom } from "@docx-editor.dev/react";
+import { BookOpen, Ellipsis, FilePlus2, FolderOpen, Info, Minus, PanelLeft, PencilLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
+import { registerView, run, setUi, useUi } from "../actions";
+import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
+import { percent, t } from "../i18n";
+import { desktop, isMac } from "../platform";
+import { changeSettings, useSettings } from "../settings";
+import { Dropdown, type MenuItem } from "./Dropdown";
+
+const key = (letter: string, shift = false) => (isMac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`);
+
+function Brand() {
+  return <div className="brand"><span className="brand-title">al<span className="brand-dot">write</span></span></div>;
+}
+
+/** Only while editing or viewing a document; the parts that need the editor. */
+function DocumentControls({ doc, active, print, pageSetup }: { doc: Doc; active: boolean; print: () => void; pageSetup: () => void }) {
+  const page = useEditorState(selectCurrentPage);
+  const { search, assistant } = useUi();
+  const { outline } = useSettings();
+  const zoom = useZoom();
+  const setMode = (mode: Doc["mode"]) => update(doc.key, { mode });
+
+  useEffect(() => active ? registerView((action) => {
+    switch (action) {
+      case "zoom-in": zoom.zoomIn(); break;
+      case "zoom-out": zoom.zoomOut(); break;
+      case "zoom-reset": zoom.reset(); break;
+      case "fit-width": zoom.fitToWidth(); break;
+      case "print": print(); break;
+      case "page-setup": pageSetup(); break;
+      case "undo": case "redo": editorOf(doc.key)?.exec({ type: action }); break;
+      case "select-all": editorOf(doc.key)?.exec({ type: "selectAll" }); break;
+      case "toggle-mode": setMode(doc.mode === "edit" ? "view" : "edit"); break;
+    }
+  }) : undefined);
+
+  const levels: (MenuItem | null)[] = [
+    { id: "fit", label: t("fitWidth"), checked: zoom.isFit, run: zoom.fitToWidth },
+    null,
+    ...[0.5, 0.75, 1, 1.25, 1.5, 2].map((level) => ({ id: String(level), label: percent(level), checked: !zoom.isFit && Math.abs(zoom.zoom - level) < 0.005, run: () => zoom.setZoom(level) })),
+  ];
+  return (
+    <>
+      <div className="segmented" role="group" aria-label={t("modeHint")}>
+        <button type="button" aria-pressed={doc.mode === "view"} title={`${t("view")} (${key("E", true)})`} onClick={() => setMode("view")}><BookOpen /><span>{t("view")}</span></button>
+        <button type="button" aria-pressed={doc.mode === "edit"} title={`${t("edit")} (${key("E", true)})`} onClick={() => setMode("edit")}><PencilLine /><span>{t("edit")}</span></button>
+      </div>
+      <div className="toolbar-spacer" />
+      <div className="toolbar-group">
+        {page && <span className="page-field" title={t("page", page.current, page.total)}><b>{page.current}</b><span>/ {page.total}</span></span>}
+        <div className="zoom-field">
+          <button type="button" onClick={zoom.zoomOut} disabled={!zoom.canZoomOut} title={t("zoomOut")} aria-label={t("zoomOut")}><Minus /></button>
+          <Dropdown label={t("zoomLevel")} className="zoom-value" button={percent(zoom.zoom)} items={levels} />
+          <button type="button" onClick={zoom.zoomIn} disabled={!zoom.canZoomIn} title={t("zoomIn")} aria-label={t("zoomIn")}><Plus /></button>
+        </div>
+      </div>
+      <div className="toolbar-divider" />
+      <div className="toolbar-group">
+        <button type="button" className="icon-button" aria-pressed={outline} title={t("togglePane")} aria-label={t("togglePane")} onClick={() => changeSettings({ outline: !outline })}><PanelLeft /></button>
+        <button type="button" className="icon-button" aria-pressed={search} title={`${t("find")} (${key("F")})`} aria-label={t("find")} onClick={() => setUi({ search: !search })}><Search /></button>
+        <button type="button" className="icon-button" title={`${t("print")} (${key("P")})`} aria-label={t("print")} onClick={print}><Printer /></button>
+        <button type="button" className="icon-button assistant-button" aria-pressed={assistant} title={t("aiOpen")} onClick={() => setUi({ assistant: !assistant })}><Sparkles /><span>{t("aiTitle")}</span></button>
+      </div>
+      <button type="button" className={doc.dirty ? "primary-button" : "secondary-button"} disabled={doc.busy} title={`${t("save")} (${key("S")})`} onClick={() => run("save")}><Save />{t("save")}</button>
+    </>
+  );
+}
+
+export function Topbar({ doc, active = true, print, pageSetup }: { doc: Doc | null; active?: boolean; print?: () => void; pageSetup?: () => void }) {
+  const items: (MenuItem | null)[] = [
+    { id: "new", label: t("newDocument"), icon: <FilePlus2 />, shortcut: key("N"), run: () => run("new") },
+    { id: "open", label: t("openFile"), icon: <FolderOpen />, shortcut: key("O"), run: () => run("open") },
+    ...(doc ? [
+      { id: "saveAs", label: t("saveAs"), icon: <SaveAll />, shortcut: key("S", true), run: () => run("save-as") },
+      { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
+      { id: "close", label: t("closeDocument"), icon: <X />, shortcut: key("W"), run: () => run("close") },
+    ] : []),
+    null,
+    { id: "settings", label: t("settings"), icon: <Settings />, shortcut: key(","), run: () => run("settings") },
+    { id: "about", label: t("about"), icon: <Info />, run: () => run("about") },
+  ];
+  return (
+    <header className={`topbar${desktop && isMac ? " window-buttons" : ""}`} data-tauri-drag-region="deep">
+      <Brand />
+      {doc && <span className="file-label" title={doc.name}>{doc.name}{doc.dirty && <span className="dirty-dot" title={t("unsaved")} role="img" aria-label={t("unsaved")} />}</span>}
+      {doc && doc.format !== "docx" && <span className="format-chip">{doc.format.toUpperCase()}</span>}
+      {doc ? <DocumentControls doc={doc} active={active} print={print!} pageSetup={pageSetup!} /> : <div className="toolbar-spacer" />}
+      {!doc && <button type="button" className="primary-button" onClick={() => run("open")}><FolderOpen />{t("open")}</button>}
+      <Dropdown label={t("more")} className="icon-button menu-button" button={<Ellipsis />} items={items} />
+    </header>
+  );
+}
+
+export function Tabs() {
+  const { docs, active } = useDocuments();
+  if (docs.length < 2) return null;
+  return (
+    <div className="tabs" role="tablist">
+      {docs.map((doc) => (
+        <div key={doc.key} className={`tab${doc.key === active ? " active" : ""}`} onAuxClick={(event) => { if (event.button === 1) void closeDocument(doc.key); }}>
+          <button type="button" role="tab" aria-selected={doc.key === active} title={doc.name} onClick={() => activate(doc.key)}>{doc.name}{doc.dirty && <span className="dirty-dot" />}</button>
+          <button type="button" className="tab-close" aria-label={`${t("close")}: ${doc.name}`} onClick={() => void closeDocument(doc.key)}><X /></button>
+        </div>
+      ))}
+    </div>
+  );
+}

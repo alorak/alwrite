@@ -1,0 +1,75 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "alwrite",
+  "version": "../package.json",
+  "identifier": "com.alorak.alwrite",
+  "build": {
+    "beforeDevCommand": "npm run web:dev",
+    "devUrl": "http://127.0.0.1:1430",
+    "beforeBuildCommand": "npm run web:build && node scripts/notices.mjs",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "alwrite",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 640,
+        "minHeight": 480,
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 27 }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob: ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Productivity",
+    "copyright": "Ali Orhun Akkirman",
+    "publisher": "alorak",
+    "homepage": "https://github.com/alorak/alwrite",
+    "license": "MIT",
+    "shortDescription": "Opens and edits DOCX, DOC and ODT documents",
+    "longDescription": "alwrite opens DOCX, DOC and ODT documents without an office suite, and edits them when needed.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["docx"],
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "name": "Word Document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["doc"],
+        "contentTypes": ["com.microsoft.word.doc"],
+        "mimeType": "application/msword",
+        "name": "Word 97-2003 Document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["odt"],
+        "contentTypes": ["org.oasis-open.opendocument.text"],
+        "mimeType": "application/vnd.oasis.opendocument.text",
+        "name": "OpenDocument Text",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "dmg": { "windowSize": { "width": 620, "height": 400 }, "appPosition": { "x": 170, "y": 195 }, "applicationFolderPosition": { "x": 450, "y": 195 } }
+    }
+  }
+}

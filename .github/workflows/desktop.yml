@@ -1,0 +1,239 @@
+name: Desktop app
+
+# Builds and tries the packages for every pull request. A version tag (v1.2.3)
+# also publishes them as a release.
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer request for the same branch replaces the older one.
+  group: desktop-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  macos:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Rust for Apple Silicon and Intel
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: macos-26-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+      - name: Rust tests
+        run: |
+          mkdir -p dist
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build app and dmg
+        run: npm run build -- --target universal-apple-darwin
+      # Before the trial, so that a failed one does not cost the next build its cache.
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Install from the dmg, launch and edit documents
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/alwrite.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          bash scripts/smoke-macos.sh /Applications/alwrite.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alwrite-macos
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-macos
+          path: smoke/*.png
+          if-no-files-found: ignore
+
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils \
+            xvfb openbox wmctrl xdotool imagemagick dbus dbus-x11
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ubuntu-24.04-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+      - name: Rust tests
+        run: |
+          mkdir -p dist
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build deb
+        run: npm run build
+      # Before the trial, so that a failed one does not cost the next build its cache.
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Install the deb, launch and edit documents
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          bash scripts/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alwrite-linux
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-linux
+          path: smoke/*.png
+          if-no-files-found: ignore
+
+  windows:
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-2025-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+      - name: Rust tests
+        shell: bash
+        run: |
+          mkdir -p dist
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build setup
+        run: npm run build
+      # Before the trial, so that a failed one does not cost the next build its cache.
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Install, launch and edit documents
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alwrite-windows
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-windows
+          path: smoke/*.png
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: alwrite-*
+          merge-multiple: true
+          path: out
+      - name: Publish the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          # Everything goes into a draft first, so nobody sees half a release.
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "alwrite $GITHUB_REF_NAME" \
+            --notes-file docs/release-notes.md --generate-notes --draft
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"

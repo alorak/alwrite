@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- System parts such as the print panel use one of these languages, too. -->
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>tr</string>
+  </array>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Used to find printers, and to reach a language model on your network if you set one up.</string>
+</dict>
+</plist>

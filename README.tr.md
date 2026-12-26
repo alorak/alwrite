@@ -1,0 +1,79 @@
+<p align="center">
+  <img src="src-tauri/icons/icon.svg" width="96" alt="alwrite simgesi">
+</p>
+
+<h1 align="center">alwrite</h1>
+
+<p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
+
+<p align="center">
+  macOS, Windows ve Linux'ta <b>DOCX</b>, <b>DOC</b> ve <b>ODT</b> belgelerini açar ve düzenler.<br>
+  Microsoft Office ya da LibreOffice gerekmez. Belgeleriniz bilgisayarınızda kalır.
+</p>
+
+<p align="center">
+  <img src="docs/images/editor.png" width="860" alt="alwrite'ta açık bir belge, araç çubuğu ve başlıklar">
+</p>
+
+## Özellikler
+
+- Word'deki gibi gerçek sayfalar: üst ve alt bilgi, dipnot, tablo, resim, sayfa numarası
+- Belge düzenlemeye hazır açılır. Okumak için **Görüntüle** modu vardır, istenirse varsayılan yapılır
+- Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı ve yazdırma
+- DOCX aynı dosyaya kaydedilir, ODT istenirse ODT kalır
+- Çökme sonrası kaydedilmemiş işi kurtarır
+- İsteğe bağlı **yapay zekâ asistanı**: değişiklik önerir, her birini siz onaylar ya da reddedersiniz
+- Açık ve koyu tema, Türkçe ve İngilizce arayüz
+
+## Kurulum
+
+Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indirin.
+
+| Sistem | Paket | İlk açılış |
+| --- | --- | --- |
+| **macOS** 14+, Apple Silicon ve Intel | `.dmg` | Apple onaylı değildir: **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** |
+| **Windows** 10/11 x64 | `-setup.exe` | İmzasızdır, SmartScreen uyarabilir: **Ek bilgi → Yine de çalıştır** |
+| **Ubuntu** 24.04+, **Debian** 13+, x86_64 | `.deb` | `sudo apt install ./alwrite_*_amd64.deb` |
+
+## Dosya biçimleri
+
+| Biçim | Açma | Kaydetme |
+| --- | --- | --- |
+| **DOCX** | Evet | Aynı dosyaya |
+| **ODT** | Evet | DOCX (önerilir) ya da ODT; alwrite ilk seferde sorar |
+| **DOC** (Word 97–2003) | Evet | Yeni bir DOCX olarak; eski dosya hiç değişmez |
+
+DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler ve sayfa düzeni taşınır. Çizim şekilleri, yorumlar ve değişiklik izleme geçmişi taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. Word 6/95 dosyaları düz metin olarak açılır. Parolalı dosyalar açılmaz.
+
+## Yapay zekâ asistanı
+
+Asistan, **Ayarlar**'da bir sağlayıcı seçene kadar kapalıdır: Claude, Gemini ya da Ollama ve LM Studio gibi yerel olanlar dahil OpenAI protokolünü konuşan herhangi bir sunucu. Kendi API anahtarınızı kullanırsınız. Anahtar bilgisayarınızda, yalnızca kendi kullanıcı hesabınızın okuyabildiği bir dosyada durur.
+
+Mesaj gönderdiğinizde açık belgenin metni seçtiğiniz sağlayıcıya gider. Asistan kullanılmadıkça alwrite hiçbir ağ bağlantısı kurmaz.
+
+## Kısayollar
+
+Windows ve Linux'ta <kbd>⌘</kbd> yerine <kbd>Ctrl</kbd> kullanın.
+
+| İşlem | Kısayol |
+| --- | --- |
+| Yeni, aç, kapat | <kbd>⌘N</kbd> <kbd>⌘O</kbd> <kbd>⌘W</kbd> |
+| Kaydet, farklı kaydet | <kbd>⌘S</kbd> <kbd>⇧⌘S</kbd> |
+| Bul, yazdır | <kbd>⌘F</kbd> <kbd>⌘P</kbd> |
+| Düzenleme ve görüntüleme arasında geçiş | <kbd>⇧⌘E</kbd> |
+| Yakınlaştır, uzaklaştır, gerçek boyut | <kbd>⌘+</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd> |
+
+## Geliştirme
+
+Node.js 24, Rust ve [Tauri önkoşulları](https://v2.tauri.app/start/prerequisites/) gerekir.
+
+```bash
+npm ci
+npm run dev
+```
+
+Ayrıntılar: [mimari](docs/mimari.md), [geliştirme ve sürüm çıkarma](docs/gelistirme.md).
+
+## Lisans
+
+[MIT](LICENSE). Düzenleyici [docx-editor.dev](https://www.docx-editor.dev) (Apache-2.0). Kullanılan bütün bileşenler **Yardım → Hakkında → Lisanslar** bölümündedir.
