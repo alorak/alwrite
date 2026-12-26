@@ -2,34 +2,35 @@
 
 Mağaza metinleri ve görseller `store/` klasöründedir. Buradaki kurallar 26 Aralık 2026'da Google'ın kendi sayfalarından okundu; bağlantılar en alttadır. Play Console'daki adlar zamanla değişebilir.
 
-## 1. Yükleme anahtarı
+## 1. Paketi alma
 
-Bu anahtarı yalnızca siz oluşturur ve saklarsınız. Parola kimseyle paylaşılmaz, depoya konmaz.
+Etiket gönderilince ya da **Actions → Android app → Run workflow** ile çalışan iş, `alwrite-android` adıyla iki dosya bırakır. `.aab` Play içindir; `.apk` doğrudan telefona kurup denemek içindir. Her çalıştırma başka bir hata ayıklama anahtarı ürettiği için yeni APK'yı kurmadan önce eskisini kaldırmak gerekir.
+
+Sürüm kodu `package.json` sürümünden gelir: `ana × 1000000 + ara × 1000 + düzeltme`, yani 0.2.0 için 2000. Play aynı kodu iki kez almaz; her yükleme için sürümü yükseltin.
+
+## 2. İmzalama
+
+`.aab` dosyasını `out/` klasörüne koyup kendi bilgisayarınızda imzalayın. Android Studio ya da bir JDK yeterlidir:
 
 ```bash
-keytool -genkeypair -v -keystore ~/alwrite-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+bash scripts/sign-android.sh
 ```
 
-`keytool` Android Studio ile gelir: `/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool`. Dosyayı ve parolayı parola yöneticinizde yedekleyin. Asıl imza anahtarını Google saklar (Play App Signing); yükleme anahtarı kaybolursa Console'dan sıfırlanabilir.
+İlk çalıştırma sizden yeni bir parola ister ve yükleme anahtarını `~/.tauri/alwrite-play-upload.jks` olarak oluşturur; sonrakiler yalnızca parolayı sorar. Play'e yüklenecek dosya `-play.aab` ile biter.
 
-## 2. GitHub gizli değerleri
+Anahtarı ve parolayı yalnızca siz saklarsınız: parola yöneticinizde yedekleyin, kimseyle paylaşmayın, depoya koymayın. Asıl imza anahtarını Google saklar (Play App Signing); yükleme anahtarı kaybolursa Console'dan sıfırlanabilir.
 
-Depoda **Settings → Secrets and variables → Actions → New repository secret**:
+## 3. İsteğe bağlı: GitHub'da imzalama
+
+Paketlerin GitHub'dan imzalı çıkması için aynı anahtar depoda **Settings → Secrets and variables → Actions → New repository secret** ile eklenebilir. O zaman 2. adım gerekmez.
 
 | Ad | Değer |
 | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/alwrite-upload.jks` çıktısı |
-| `ANDROID_KEYSTORE_PASSWORD` | anahtar deposunun parolası |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/.tauri/alwrite-play-upload.jks` çıktısı |
+| `ANDROID_KEYSTORE_PASSWORD` | anahtarın parolası |
 | `ANDROID_KEY_ALIAS` | `upload` |
-| `ANDROID_KEY_PASSWORD` | anahtarın parolası; depo parolasıyla aynıysa boş bırakın |
 
-Anahtar yalnızca sürüm etiketlerinde ve elle başlatılan çalıştırmalarda kullanılır, pull request'ler onu görmez. Gizli değerler yoksa paketler hata ayıklama anahtarıyla imzalanır: denenebilir ama Play kabul etmez.
-
-## 3. Paketi alma
-
-Etiket gönderilince ya da **Actions → Android app → Run workflow** ile çalışan iş, `alwrite-android` adıyla iki dosya bırakır. Play'e `.aab` yüklenir; `.apk` doğrudan telefona kurup denemek içindir. Gizli değerler yokken her çalıştırma başka bir hata ayıklama anahtarı üretir; yeni APK'yı kurmadan önce eskisini kaldırmak gerekir.
-
-Sürüm kodu `package.json` sürümünden gelir: `ana × 1000000 + ara × 1000 + düzeltme`, yani 0.2.0 için 2000. Play aynı kodu iki kez almaz; her yükleme için sürümü yükseltin.
+Anahtar yalnızca sürüm etiketlerinde ve elle başlatılan çalıştırmalarda kullanılır, pull request'ler onu görmez.
 
 ## 4. Play Console
 
@@ -47,7 +48,7 @@ Sürüm kodu `package.json` sürümünden gelir: `ana × 1000000 + ara × 1000 +
 | Government, financial, health | Hiçbiri değil |
 
 3. **Store presence → Main store listing**: metinler `store/tr-TR` ve `store/en-US` içinde, simge `store/icon.png`, öne çıkan görsel (`feature.png`), telefon (`phone-*.png`) ve tablet (`tablet-*.png`, 7 ve 10 inç alanlarının ikisine de) ekran görüntüleri aynı klasörlerde. Kategori *Productivity*. İletişim e-postası herkese görünür; bunun için ayrı bir adres seçebilirsiniz. Kişisel hesaplarda yasal ad ve ülke de görünür.
-4. **Testing → Internal testing**: `.aab` dosyasını yükleyin, kendinizi testçi ekleyin, telefonunuzda deneyin.
+4. **Testing → Internal testing**: `-play.aab` dosyasını yükleyin, kendinizi testçi ekleyin, telefonunuzda deneyin.
 5. Hesabınız **kişisel** ve **13 Kasım 2023'ten sonra** açıldıysa: **Closed testing** ile en az 12 testçi 14 gün kesintisiz katılmış olmalı, ardından panodan **Apply for production** istenir. Eski ve kurumsal hesaplarda bu adım yoktur.
 6. **Production → Create new release**: aynı paketi seçin, ülkeleri belirleyin, incelemeye gönderin.
 
