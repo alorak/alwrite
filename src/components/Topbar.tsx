@@ -93,7 +93,8 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review
       { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
       { id: "password", label: t(doc.secret ? "passwordMenuChange" : "passwordMenu"), icon: <LockKeyhole />, run: () => run("password") },
       { id: "count", label: t("wordCount"), icon: <WholeWord />, run: () => run("word-count") },
-      { id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) },
+      // On a phone the list of changes has it, and the menu has to fit the screen.
+      ...(compact ? [] : [{ id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) }]),
       ...(compact ? [
         null,
         { id: "outline", label: t("outline"), icon: <PanelLeft />, run: () => changeSettings({ outline: !outline }) },

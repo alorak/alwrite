@@ -97,8 +97,15 @@ button:disabled { opacity: .5; }
 .zoom-value { min-width: 47px; padding: 0 3px; font-weight: 700; font-size: 12px; }
 
 .dropdown-panel {
-  position: fixed; z-index: 1100; min-width: 200px; max-width: calc(100vw - 16px); max-height: 78vh; overflow-y: auto; padding: 5px;
-  border: 1px solid var(--al-border); border-radius: 11px; background: var(--al-surface); box-shadow: 0 13px 32px var(--al-shadow), 0 2px 8px var(--al-shadow);
+  position: fixed; z-index: 1100; min-width: 200px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 5px;
+  /* A shadow at the lower or upper edge says that the list goes on there; the ends cover it. */
+  background:
+    linear-gradient(var(--al-surface) 45%, transparent) top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--al-surface) 55%) bottom / 100% 36px no-repeat local,
+    linear-gradient(var(--al-shadow), transparent) top / 100% 14px no-repeat scroll,
+    linear-gradient(transparent, var(--al-shadow)) bottom / 100% 14px no-repeat scroll,
+    var(--al-surface);
+  border: 1px solid var(--al-border); border-radius: 11px; box-shadow: 0 13px 32px var(--al-shadow), 0 2px 8px var(--al-shadow);
 }
 .dropdown-panel button { width: 100%; min-height: 36px; padding: 7px 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 7px; background: transparent; color: var(--al-text-2); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
 .dropdown-panel button:is(:hover, :focus-visible):not(:disabled), .dropdown-panel button[aria-checked="true"] { background: var(--al-accent-soft); color: var(--al-accent-text); outline: 0; }

@@ -42,7 +42,7 @@ export function Dropdown({ label, button, className, items }: { label: string; b
       <button ref={trigger} type="button" className={className} title={label} aria-label={label} aria-haspopup="menu" aria-expanded={!!place} aria-controls={place ? id : undefined}
         onMouseDown={(event) => event.preventDefault()} onClick={toggle}>{button}</button>
       {place && createPortal(
-        <div ref={panel} id={id} role="menu" className="dropdown-panel" style={place}>
+        <div ref={panel} id={id} role="menu" className="dropdown-panel" style={{ ...place, maxHeight: `calc(100dvh - ${Math.round(place.top) + 8}px)` }}>
           {items.map((item, index) => item ? (
             <button key={item.id} type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} disabled={item.disabled}
               onMouseDown={(event) => event.preventDefault()} onClick={() => { setPlace(null); item.run(); }}>
