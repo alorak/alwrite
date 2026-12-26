@@ -102,6 +102,18 @@ export async function printPage(width: number, height: number): Promise<void> {
   window.print();
   await closed;
 }
+/** Asks where the PDF goes, beside the document `file` at first; null when the user cancels. */
+export const choosePdf = async (name: string, file: number | null): Promise<string | null> => desktop ? invoke("choose_pdf", { name, id: file }) : name;
+/** Writes what @media print shows to the file chosen before. A browser can only offer its print panel. */
+export async function writePdf(name: string, width: number, height: number): Promise<void> {
+  if (!desktop) return printPage(width, height);
+  // The PDF is titled after the page.
+  const before = document.title;
+  const title = name.replace(/\.pdf$/i, "");
+  document.title = title;
+  try { await invoke("write_pdf", { width, height }); }
+  finally { if (document.title === title) document.title = before; }
+}
 export async function setTitle(title: string): Promise<void> {
   document.title = title;
   if (desktop) await getCurrentWindow().setTitle(title);

@@ -39,7 +39,8 @@ export const editorOf = (key: string) => editors.get(key);
 
 export const update = (key: string, change: Partial<Doc>) =>
   store.set({ docs: store.get().docs.map((doc) => (doc.key === key ? { ...doc, ...change } : doc)) });
-const get = (key: string) => store.get().docs.find((doc) => doc.key === key);
+export const documentOf = (key: string) => store.get().docs.find((doc) => doc.key === key);
+const get = documentOf;
 
 const LOSS_TEXTS: Record<Loss, TextKey> = {
   comments: "lossComments", changes: "lossChanges", objects: "lossObjects", equations: "lossEquations",

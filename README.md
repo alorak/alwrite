@@ -19,7 +19,7 @@
 
 - Real pages as in Word: headers, footers, footnotes, tables, pictures and page numbers
 - Opens ready to edit. A **View** mode for reading, which can also be the default
-- Several documents in tabs, headings pane, find, zoom, page setup and printing
+- Several documents in tabs, headings pane, find, zoom, page setup, printing and PDF export
 - Saves into the same DOCX file, and keeps ODT files as ODT if you want
 - Recovers unsaved work after a crash
 - Optional **AI assistant**: it suggests changes, and you accept or reject each one
@@ -60,6 +60,7 @@ Use <kbd>Ctrl</kbd> instead of <kbd>⌘</kbd> on Windows and Linux.
 | New, open, close | <kbd>⌘N</kbd> <kbd>⌘O</kbd> <kbd>⌘W</kbd> |
 | Save, save as | <kbd>⌘S</kbd> <kbd>⇧⌘S</kbd> |
 | Find, print | <kbd>⌘F</kbd> <kbd>⌘P</kbd> |
+| Export as PDF | <kbd>⇧⌘P</kbd> |
 | Switch between editing and viewing | <kbd>⇧⌘E</kbd> |
 | Zoom in, out, actual size | <kbd>⌘+</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd> |
 

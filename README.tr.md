@@ -19,7 +19,7 @@
 
 - Word'deki gibi gerçek sayfalar: üst ve alt bilgi, dipnot, tablo, resim, sayfa numarası
 - Belge düzenlemeye hazır açılır. Okumak için **Görüntüle** modu vardır, istenirse varsayılan yapılır
-- Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı ve yazdırma
+- Sekmelerde birden çok belge, başlıklar bölmesi, arama, yakınlaştırma, sayfa yapısı, yazdırma ve PDF olarak dışa aktarma
 - DOCX aynı dosyaya kaydedilir, ODT istenirse ODT kalır
 - Çökme sonrası kaydedilmemiş işi kurtarır
 - İsteğe bağlı **yapay zekâ asistanı**: değişiklik önerir, her birini siz onaylar ya da reddedersiniz
@@ -60,6 +60,7 @@ Windows ve Linux'ta <kbd>⌘</kbd> yerine <kbd>Ctrl</kbd> kullanın.
 | Yeni, aç, kapat | <kbd>⌘N</kbd> <kbd>⌘O</kbd> <kbd>⌘W</kbd> |
 | Kaydet, farklı kaydet | <kbd>⌘S</kbd> <kbd>⇧⌘S</kbd> |
 | Bul, yazdır | <kbd>⌘F</kbd> <kbd>⌘P</kbd> |
+| PDF olarak dışa aktar | <kbd>⇧⌘P</kbd> |
 | Düzenleme ve görüntüleme arasında geçiş | <kbd>⇧⌘E</kbd> |
 | Yakınlaştır, uzaklaştır, gerçek boyut | <kbd>⌘+</kbd> <kbd>⌘-</kbd> <kbd>⌘0</kbd> |
 

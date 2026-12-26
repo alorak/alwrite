@@ -52,6 +52,19 @@ pgrep -x alwrite >/dev/null
 open -n -a "$app"; sleep 5                # Not even a forced second copy stays.
 test "$(pgrep -x alwrite | wc -l | tr -d ' ')" = 1 || fail "a second copy is running"
 
+test "$(osascript -e 'tell application "System Events" to count windows of process "alwrite"')" = 1 || fail "more than one window"
+echo "ok: one process with one window"
+
+# The dialog suggests the name and the folder of the document.
+pdf="smoke/ikinci ğ.pdf"
+keys -e 'keystroke "p" using {command down, shift down}' -e 'delay 4'; shot pdf-dialog
+keys -e 'key code 36'
+for _ in $(seq 1 30); do [ -s "$pdf" ] && break; sleep 1; done
+[ -s "$pdf" ] || fail "no PDF was written"
+swift scripts/pdf-text.swift "$pdf" | tee smoke/pdf.txt
+grep -q "^2 pages:.*SMOKE.*Defter" smoke/pdf.txt || fail "the PDF is not complete"
+echo "ok: a PDF is written"; shot pdf-saved
+
 # File > Print shows the native macOS panel.
 keys -e 'keystroke "p" using command down'
 sees print "Copies|Printer|Paper Size"
