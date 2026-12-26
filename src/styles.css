@@ -138,6 +138,25 @@ button:disabled { opacity: .5; }
   --doc-bg-input: var(--al-surface-2); --doc-border-input: var(--al-border-strong); --doc-card: var(--al-surface);
   --background: 219 27% 13%; --card: 219 27% 13%; --popover: 219 27% 13%; --muted: 219 24% 17%; --secondary: 219 24% 17%; --accent: 221 32% 22%; --border: 219 20% 25%; --input: 219 20% 28%; }
 
+/* Paper stays paper: only what surrounds the pages turns dark. The engine would invert the pages,
+   so that is undone, and what it draws over them gets its light colours back. */
+:root .docx-editor.dark :is(.docx-paginated-surface, .docx-preview-surface) {
+  color-scheme: light;
+  --doc-page-bg: #fff; --doc-page-bg-rendered: #fff; --doc-page-text: #000; --doc-caret: #202124; --doc-caret-contrast: #fff;
+  --doc-selection: rgb(26 115 232 / .3); --doc-cell-selection: rgb(26 115 232 / .12); --doc-focus-ring: #7299ee;
+  --doc-surface: #fff; --doc-card: #f8fbff; --doc-bg: #f8f9fa; --doc-bg-subtle: #f5f5f5; --doc-bg-hover: #f1f3f4; --doc-bg-input: #f8f9fa;
+  --doc-primary: #345ce6; --doc-primary-hover: #2447ca; --doc-primary-light: #e8f0fe; --doc-on-primary: #fff; --doc-accent: #6366f1; --doc-accent-bg: #eef2ff;
+  --doc-text: #202124; --doc-text-muted: #5f6368; --doc-text-subtle: #9aa0a6; --doc-text-placeholder: #999; --doc-link: #0563c1;
+  --doc-border: #e0e0e0; --doc-border-light: #dadce0; --doc-border-dark: #d0d0d0; --doc-border-input: #ccc;
+  --doc-comment-bg: rgb(255 212 0 / .12); --doc-comment-border: rgb(245 174 0 / .45); --doc-comment-active-bg: rgb(255 212 0 / .35); --doc-comment-active-border: rgb(245 174 0 / .9);
+  --doc-text-highlight-color: #fff176; --doc-text-highlight-active-color: #ff9632;
+  --doc-bookmark-mark: gray; --doc-review-change-bar: #a4a4a4; --doc-review-change-bar-simple: #ea3425;
+}
+:root .docx-editor.dark :is(.docx-page-content, .docx-hf > *, .docx-hf-behind-layer, .docx-notes, .docx-drawing-layer),
+:root .docx-editor.dark :is(.docx-page-content, .docx-hf, .docx-hf-behind-layer, .docx-notes, .docx-drawing-layer) :is([data-highlight], img, svg, canvas, video, [data-no-color-invert]) { filter: none !important; }
+:root .docx-editor.dark .docx-page ::selection { background-color: rgb(26 115 232 / .3) !important; }
+:root .docx-editor.dark :is(.docx-comment-overlay, .docx-text-highlight-overlay) { mix-blend-mode: multiply; }
+
 .notice { flex: none; display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 16px; background: var(--al-warn-soft); border-bottom: 1px solid var(--al-warn-border); color: var(--al-warn-text); font-size: 12px; line-height: 1.5; }
 .notice > svg { flex: none; width: 16px; height: 16px; } .notice span { flex: 1; } .notice .icon-button { width: 28px; height: 28px; color: inherit; }
 .failure { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: var(--al-bg); color: var(--al-text-2); }

@@ -55,4 +55,4 @@ Paketler imzasızdır (macOS'ta yalnızca ad-hoc imza vardır), bu yüzden ilk a
 
 ## Düzenleyici motorunu güncellemek
 
-`@docx-editor.dev/*` sürümleri birlikte ve sabit yükseltilir. Yükselttikten sonra şunları deneyin: uzun bir belgeyi yazdırma (`data-docx-layout-pending`), koyu tema (`--doc-*`), sayfa sonu olan bir belge.
+`@docx-editor.dev/*` sürümleri birlikte ve sabit yükseltilir. Yükselttikten sonra şunları deneyin: uzun bir belgeyi yazdırma (`data-docx-layout-pending`), koyu tema (`--doc-*`; sayfanın içi beyaz kalmalı), sayfa sonu olan bir belge.
