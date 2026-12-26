@@ -103,13 +103,16 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   const language = useLanguage();
   const dark = useDark();
   const fonts = useFonts(packagedFonts());
-  const onReady = useCallback((editor: unknown) => setEditor(doc.key, editor as DocxEditorInstance), [doc.key]);
+  const [editor, setReady] = useState<DocxEditorInstance | null>(null);
+  const onReady = useCallback((ready: unknown) => { setEditor(doc.key, ready as DocxEditorInstance); setReady(ready as DocxEditorInstance); }, [doc.key]);
   const onChange = useCallback((change: { source?: string }) => { if (!change.source) changed(doc.key); }, [doc.key]);
   const className = useMemo(() => `docx-editor alwrite${dark ? " dark" : ""} document-view${active ? "" : " in-background"}`, [dark, active]);
   // Hidden documents keep their size, so nothing is laid out again when they return.
   useEffect(() => { if (active) window.dispatchEvent(new Event("resize")); }, [active]);
+  // Typing goes to the document on the screen, never to one behind it.
+  useEffect(() => { if (active && !document.querySelector("dialog[open]")) editor?.focus(); }, [active, editor]);
   return (
-    <div className={className} aria-hidden={!active}>
+    <div className={className} inert={!active}>
       <LocaleProvider i18n={CATALOGS[language]}>
         <DocxEditor.Root document={doc.bytes} fonts={fonts} mode={doc.mode} locale={LOCALES[language]} measurementUnit="cm" colorMode={dark ? "dark" : "light"}
           popups={popups} onReady={onReady} onChange={onChange} onFontError={console.error}>

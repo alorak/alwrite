@@ -33,6 +33,8 @@ macOS'ta hata ayıklama derlemesi `ALWRITE_PRINT_TO=/tam/yol.pdf` ile yazdırmay
 | Linux | `npm run build` | `deb/*.deb` |
 | Windows | `npm run build` | `nsis/*-setup.exe` |
 
+macOS'ta DMG penceresinin düzeni için Finder'a otomasyon izni istenir. İzin vermeden paketlemek için komutun başına `CI=true` yazın.
+
 Her sistem kendi paketini üretir. `.github/workflows/desktop.yml` üçünü de her pull request'te derler, kurar, dener ve ekran görüntüleriyle birlikte saklar.
 
 ## Sürüm çıkarma

@@ -24,7 +24,9 @@ export function hidePageBreaks(root: HTMLElement): () => void {
     void face.load();
   }
   const mark = (node: Node) => {
-    for (const { parentElement } of breaksIn(node)) {
+    for (const { data, parentElement } of breaksIn(node)) {
+      // WebKitGTK draws its box whatever the font; a break mostly has an element of its own.
+      if (parentElement && data === "\f") parentElement.style.setProperty("-webkit-text-fill-color", "transparent");
       if (parentElement && !parentElement.style.fontFamily.includes(FAMILY)) parentElement.style.fontFamily = `"${FAMILY}", ${getComputedStyle(parentElement).fontFamily}`;
     }
   };

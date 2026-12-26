@@ -53,7 +53,7 @@ wait_for "the file is known" recent "ikinci"
 wait_for "one process" process_count_is 1
 sleep 5
 
-# The caret stands at the start of the document.
+# The caret stands at the start of the document on the screen.
 wmctrl -a alwrite; sleep 1
 xdotool type --delay 60 "SMOKE "; sleep 1; xdotool key ctrl+s
 wait_for "typed text is in the file" contains "smoke/ikinci ğ.docx" SMOKE

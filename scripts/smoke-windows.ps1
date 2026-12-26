@@ -20,7 +20,7 @@ function Save-Screen($name) {
   } catch { Write-Host "no screenshot: $_" }
 }
 function Wait-For($what, $test) {
-  foreach ($second in 1..60) {
+  foreach ($try in 1..60) {
     if (& $test) { Write-Host "ok: $what"; return }
     Start-Sleep 1
   }
