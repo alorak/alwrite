@@ -27,7 +27,7 @@ Anahtar yalnızca sürüm etiketlerinde ve elle başlatılan çalıştırmalarda
 
 ## 3. Paketi alma
 
-Etiket gönderilince ya da **Actions → Android app → Run workflow** ile çalışan iş, `alwrite-android` adıyla iki dosya bırakır. Play'e `.aab` yüklenir; `.apk` doğrudan telefona kurup denemek içindir.
+Etiket gönderilince ya da **Actions → Android app → Run workflow** ile çalışan iş, `alwrite-android` adıyla iki dosya bırakır. Play'e `.aab` yüklenir; `.apk` doğrudan telefona kurup denemek içindir. Gizli değerler yokken her çalıştırma başka bir hata ayıklama anahtarı üretir; yeni APK'yı kurmadan önce eskisini kaldırmak gerekir.
 
 Sürüm kodu `package.json` sürümünden gelir: `ana × 1000000 + ara × 1000 + düzeltme`, yani 0.2.0 için 2000. Play aynı kodu iki kez almaz; her yükleme için sürümü yükseltin.
 
