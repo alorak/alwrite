@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { packagedFonts } from "@docx-editor.dev/fonts";
-import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts } from "@docx-editor.dev/react";
+import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import en from "@docx-editor.dev/i18n/en";
 import tr from "@docx-editor.dev/i18n/tr";
 import { Info, X } from "lucide-react";
 import { useUi } from "../actions";
+import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
 import { changed, currentDocx, describeLosses, documentOf, setEditor, update, type Doc } from "../documents";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
-import { choosePdf, printPage, writePdf } from "../platform";
+import { choosePdf, isAndroid, printPage, writePdf } from "../platform";
 import { useDark, useSettings } from "../settings";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
@@ -66,6 +67,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const [pageSetup, setPageSetup] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => hidePageBreaks(canvas.current!), []);
+  usePinchZoom(canvas, useZoom());
   /** `pdf` is the name of the file to write; without one it goes to the printer. */
   const [printing, setPrinting] = useState<{ bytes: Uint8Array; pdf: string | null } | null>(null);
 
@@ -132,7 +134,8 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   // Hidden documents keep their size, so nothing is laid out again when they return.
   useEffect(() => { if (active) window.dispatchEvent(new Event("resize")); }, [active]);
   // Typing goes to the document on the screen, never to one behind it.
-  useEffect(() => { if (active && !document.querySelector("dialog[open]")) editor?.focus(); }, [active, editor]);
+  // On Android that would bring up the keyboard over a page nobody has read yet.
+  useEffect(() => { if (active && !isAndroid && !document.querySelector("dialog[open]")) editor?.focus(); }, [active, editor]);
   return (
     <div className={className} inert={!active}>
       <LocaleProvider i18n={CATALOGS[language]}>

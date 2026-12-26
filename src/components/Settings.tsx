@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { setUi } from "../actions";
 import { AssistantSettings } from "../ai/AssistantSettings";
 import { t } from "../i18n";
-import { appVersion, openUrl } from "../platform";
+import { appVersion, isAndroid, openUrl } from "../platform";
 import { changeSettings, useSettings } from "../settings";
 import { Dialog } from "./Dialogs";
 
@@ -30,6 +30,9 @@ export function SettingsDialog() {
   );
 }
 
+/** Google Play wants it inside the app too. */
+const PRIVACY = "https://github.com/alorak/alwrite/blob/main/PRIVACY.md";
+
 export function AboutDialog() {
   const [version, setVersion] = useState("");
   const [licenses, setLicenses] = useState("");
@@ -40,7 +43,7 @@ export function AboutDialog() {
       <p>{t("aboutText")}</p>
       <p className="fine-print">{t("licenses")}</p>
       {licenses && <pre className="licenses" tabIndex={0}>{licenses}</pre>}
-      <div className="dialog-actions">{!licenses && <button type="button" className="text-button" onClick={showLicenses}>{t("showLicenses")}</button>}<button type="button" className="secondary-button" onClick={() => void openUrl("https://github.com/alorak/alwrite")}>{t("website")}</button></div>
+      <div className="dialog-actions">{!licenses && <button type="button" className="text-button" onClick={showLicenses}>{t("showLicenses")}</button>}{isAndroid && <button type="button" className="text-button" onClick={() => void openUrl(PRIVACY)}>{t("privacy")}</button>}<button type="button" className="secondary-button" onClick={() => void openUrl("https://github.com/alorak/alwrite")}>{t("website")}</button></div>
     </Dialog>
   );
 }

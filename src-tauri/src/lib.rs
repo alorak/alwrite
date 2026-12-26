@@ -2,18 +2,24 @@ mod ai;
 mod files;
 mod language;
 mod links;
+#[cfg(desktop)]
 mod menu;
+#[cfg(target_os = "android")]
+mod native;
+#[cfg_attr(target_os = "android", path = "print/android.rs")]
 mod print;
 
-use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
-};
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
-use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter};
+#[cfg(desktop)]
+use tauri::{Manager, Theme, WebviewWindow, WindowEvent};
+#[cfg(desktop)]
 use tauri_plugin_window_state::StateFlags;
 
 pub(crate) const MAIN_WINDOW: &str = "main";
@@ -27,6 +33,7 @@ pub(crate) fn host_action(app: &AppHandle, action: &str, data: Value) {
     );
 }
 
+#[cfg(desktop)]
 pub(crate) fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.show();
@@ -36,7 +43,7 @@ pub(crate) fn show_window(app: &AppHandle) {
 }
 
 /// macOS has its own full screen menu entry; elsewhere there is none.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(desktop, not(target_os = "macos")))]
 pub(crate) fn toggle_fullscreen(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.set_fullscreen(!window.is_fullscreen().unwrap_or(false));
@@ -61,11 +68,13 @@ pub(crate) fn note_recent(app: &AppHandle, path: &std::path::Path) {
 }
 
 /// Set once the page has taken over the question about unsaved changes.
+#[cfg(desktop)]
 #[derive(Default)]
 struct Closing(AtomicBool);
 
 /// The page asks about unsaved changes and then quits. One that no longer
 /// answers must not keep the window open; its drafts are kept.
+#[cfg(desktop)]
 pub(crate) fn request_close(app: &AppHandle) {
     show_window(app);
     app.state::<Closing>().0.store(false, Ordering::SeqCst);
@@ -79,11 +88,13 @@ pub(crate) fn request_close(app: &AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn close_acknowledged(app: AppHandle) {
     app.state::<Closing>().0.store(true, Ordering::SeqCst);
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn quit_now(app: AppHandle) {
     app.exit(0);
@@ -104,6 +115,7 @@ fn may_recover(crashes: &mut Vec<Instant>, now: Instant) -> bool {
 }
 
 /// Anything but an explicit choice follows the system.
+#[cfg(desktop)]
 fn theme_from(choice: &str) -> Option<Theme> {
     match choice {
         "light" => Some(Theme::Light),
@@ -112,6 +124,7 @@ fn theme_from(choice: &str) -> Option<Theme> {
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn set_theme(window: WebviewWindow, choice: String) -> Result<(), String> {
     window
@@ -119,8 +132,78 @@ fn set_theme(window: WebviewWindow, choice: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = on_desktop(builder);
+    #[cfg(target_os = "android")]
+    let builder = on_android(builder);
+    let app = builder
+        .manage(files::Files::default())
+        .manage(ai::Requests::default())
+        .plugin(links::guard())
+        .plugin(tauri_plugin_opener::init())
+        .build(tauri::generate_context!())
+        .expect("alwrite could not start");
+
+    app.run(|_app, _event| match _event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            let paths = urls
+                .iter()
+                .filter_map(|url| url.to_file_path().ok())
+                .collect();
+            files::open(_app, paths);
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_window(_app),
+        _ => {}
+    });
+}
+
+/// The window is all there is on Android: no menu, no second launch, nothing to close.
+#[cfg(target_os = "android")]
+fn on_android(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+        .plugin(native::plugin())
+        .invoke_handler(tauri::generate_handler![
+            files::pick_files,
+            files::take_opened_files,
+            files::read_file,
+            files::save_file,
+            files::save_file_as,
+            files::choose_pdf,
+            files::recents,
+            files::open_recent,
+            files::clear_recents,
+            files::keep_session,
+            files::last_session,
+            files::save_draft,
+            files::remove_draft,
+            files::drafts,
+            files::read_draft,
+            ai::ai_settings,
+            ai::save_ai_settings,
+            ai::ai_request,
+            ai::ai_cancel,
+            links::open_url,
+            language::set_language,
+            print::print_page,
+            print::write_pdf,
+            native::set_theme,
+            native::leave,
+            app_version
+        ])
+        .setup(|app| {
+            language::restore(app.handle());
+            files::listen(app.handle());
+            Ok(())
+        })
+}
+
+#[cfg(desktop)]
+fn on_desktop(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     // Under memory pressure macOS ends the page process, which leaves a blank window.
     #[cfg(target_os = "macos")]
     let builder = {
@@ -140,18 +223,14 @@ pub fn run() {
             files::from_arguments(args.into_iter().skip(1).map(Into::into), folder.as_ref()),
         );
     }));
-    let app = builder
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
                 .build(),
         )
-        .manage(files::Files::default())
-        .manage(ai::Requests::default())
         .manage(Closing::default())
-        .plugin(links::guard())
-        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             files::pick_files,
             files::take_opened_files,
@@ -200,22 +279,6 @@ pub fn run() {
                 request_close(window.app_handle());
             }
         })
-        .build(tauri::generate_context!())
-        .expect("alwrite could not start");
-
-    app.run(|_app, _event| match _event {
-        #[cfg(target_os = "macos")]
-        RunEvent::Opened { urls } => {
-            let paths = urls
-                .iter()
-                .filter_map(|url| url.to_file_path().ok())
-                .collect();
-            files::open(_app, paths);
-        }
-        #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => show_window(_app),
-        _ => {}
-    });
 }
 
 #[cfg(test)]

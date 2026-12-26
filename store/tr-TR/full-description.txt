@@ -1,0 +1,31 @@
+alwrite; DOCX, DOC ve ODT belgelerini telefonunda ya da tabletinde açar ve düzenlemeni sağlar. Başka bir ofis uygulaması ya da hesap gerekmez.
+
+GERÇEK SAYFALAR
+Belgeler sayfa sayfa görünür: üst ve alt bilgiler, dipnotlar, tablolar, resimler ve sayfa numaraları yerli yerindedir. İki parmakla yakınlaştır, başlıklar arasında gezin.
+
+DÜZENLEME
+• Yazı stilleri, yazı tipleri, renkler, listeler, tablolar, resimler ve bağlantılar
+• Sekmelerde aynı anda birden çok belge
+• Bulma ve değiştirme, sayfa yapısı, geri alma ve yineleme
+• Yanlışlıkla bir şey değiştirmeden okumak için görüntüleme kipi
+
+DOSYALARIN SENDE KALIR
+• Dosyaları cihazından, zaten kullandığın bulut uygulamalarından ya da doğrudan bir e-postadan veya sohbetten aç
+• Diğer uygulama izin veriyorsa DOCX dosyaları aynı dosyaya kaydedilir
+• ODT dosyaları ODT olarak kalabilir
+• Yazdır ya da PDF olarak dışa aktar
+• Uygulama arka planda kapatılırsa kaydedilmemiş işin korunur
+
+REKLAM, HESAP VE TAKİP YOK
+alwrite depolama alanına erişim istemez, yalnızca açtığın dosyaları görür. Kaynak kodu MIT lisansıyla herkese açıktır.
+
+İSTEĞE BAĞLI YAPAY ZEKÂ ASİSTANI
+Asistan; Claude ya da Gemini için kendi API anahtarını girene ya da bilgisayarındaki Ollama gibi OpenAI protokolünü konuşan bir sunucu tanımlayana kadar kapalıdır. Değişiklik önerir, her birini sen kabul eder ya da reddedersin. Açık belgenin metni ancak o zaman, cihazından doğrudan seçtiğin hizmete gider.
+
+BİLMEKTE YARAR VAR
+• DOC ve ODT dosyaları açılırken dönüştürülür. Çizim şekilleri, yorumlar ve izlenen değişiklikler taşınmaz; belgede varsa alwrite bunu söyler.
+• DOC dosyaları yeni bir DOCX olarak kaydedilir. Eski dosya hiç değişmez.
+• Parolayla korunan dosyalar açılmaz.
+• Çok uzun belgeler telefonda belleği zorlayabilir.
+
+Türkçe ve İngilizce; açık ve koyu tema.

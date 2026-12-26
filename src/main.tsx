@@ -1,8 +1,16 @@
 import "@docx-editor.dev/core/styles/editor.css";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
+import { goBack } from "./actions";
+import { prepareEditor } from "./android";
 import { App } from "./App";
-import { openUrl } from "./platform";
+import { isAndroid, onBack, openUrl } from "./platform";
+
+if (isAndroid) {
+  document.documentElement.classList.add("android");
+  prepareEditor();
+  onBack(goBack);
+}
 
 // The editor opens links of a document in a new window. That is the browser's job.
 window.open = (url) => {

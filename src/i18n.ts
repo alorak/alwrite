@@ -26,6 +26,7 @@ const en = {
   saveAsDocx: "Save as DOCX", saveAsOdt: "Keep ODT", recommended: "Recommended", odtLosses: "Saved as ODT. Not kept: {0}.",
   closeTitle: "Save the changes?", closeText: "“{0}” has unsaved changes. They will be lost if you don't save them.", dontSave: "Don't save",
   changedTitle: "The file was changed by another program", changedText: "“{0}” is different from when you opened it. Saving now replaces those changes.", overwrite: "Replace",
+  readOnlyTitle: "This document cannot be saved in its place", readOnlyText: "The app that “{0}” came from does not let it be changed, or the file is gone. You can keep your version as a new document.",
   recoverTitle: "Unsaved work was recovered", recoverText: "alwrite did not close properly last time. These documents had unsaved changes:", recoverOpen: "Open recovered", recoverDiscard: "Discard",
   recoveredName: "{0} (recovered)",
   printing: "Preparing to print…", printFailed: "Could not print: {0}",
@@ -46,6 +47,8 @@ const en = {
   aiKeyOptional: "Only if the server asks for one", aiKeyRemove: "Remove key", aiBaseUrl: "Server address", aiBaseUrlHint: "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1 · vLLM: http://localhost:8000/v1",
   aiKeyNote: "The key is stored on this computer in a file only you can read. It is sent to this address only.", aiSaved: "Settings saved",
   aiFallbackNote: "If the model declines a request for safety reasons, Anthropic may answer it with another Claude model.",
+  aiReport: "Report this answer", aiReportText: "Is the answer offensive, harmful or misleading? Your report goes to the developer of alwrite. The answer is only included if you add it.", aiReportSend: "Write a report",
+  privacy: "Privacy policy",
   aboutText: "Opens and edits DOCX, DOC and ODT documents on macOS, Windows and Linux.", version: "Version {0}", website: "Website", showLicenses: "Licences", licenses: "Editor: docx-editor.dev (Apache-2.0). Fonts: Carlito, Caladea, Liberation, Noto and others under their open licences.",
   browserOnly: "This works in the desktop app only.",
 };
@@ -76,6 +79,7 @@ const tr: Record<TextKey, string> = {
   saveAsDocx: "DOCX olarak kaydet", saveAsOdt: "ODT olarak kalsın", recommended: "Önerilen", odtLosses: "ODT olarak kaydedildi. Korunmayanlar: {0}.",
   closeTitle: "Değişiklikler kaydedilsin mi?", closeText: "“{0}” belgesinde kaydedilmemiş değişiklikler var. Kaydetmezsen kaybolur.", dontSave: "Kaydetme",
   changedTitle: "Dosya başka bir program tarafından değiştirilmiş", changedText: "“{0}” açtığından beri değişmiş. Şimdi kaydedersen o değişikliklerin yerine geçer.", overwrite: "Üzerine yaz",
+  readOnlyTitle: "Bu belge yerine kaydedilemiyor", readOnlyText: "“{0}” belgesinin geldiği uygulama değiştirilmesine izin vermiyor ya da dosya artık yok. Kendi sürümünü yeni bir belge olarak saklayabilirsin.",
   recoverTitle: "Kaydedilmemiş çalışman kurtarıldı", recoverText: "alwrite geçen sefer düzgün kapanmadı. Şu belgelerde kaydedilmemiş değişiklikler vardı:", recoverOpen: "Kurtarılanları aç", recoverDiscard: "Sil",
   recoveredName: "{0} (kurtarıldı)",
   printing: "Yazdırmaya hazırlanıyor…", printFailed: "Yazdırılamadı: {0}",
@@ -96,9 +100,34 @@ const tr: Record<TextKey, string> = {
   aiKeyOptional: "Yalnızca sunucu istiyorsa", aiKeyRemove: "Anahtarı sil", aiBaseUrl: "Sunucu adresi", aiBaseUrlHint: "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1 · vLLM: http://localhost:8000/v1",
   aiKeyNote: "Anahtar bu bilgisayarda, yalnızca senin okuyabildiğin bir dosyada durur. Yalnızca bu adrese gönderilir.", aiSaved: "Ayarlar kaydedildi",
   aiFallbackNote: "Model bir isteği güvenlik gerekçesiyle reddederse Anthropic onu başka bir Claude modeliyle yanıtlayabilir.",
+  aiReport: "Bu yanıtı bildir", aiReportText: "Yanıt rahatsız edici, zararlı veya yanıltıcı mı? Bildirimin alwrite'ın geliştiricisine gider. Yanıt metni yalnızca sen eklersen gönderilir.", aiReportSend: "Bildirim yaz",
+  privacy: "Gizlilik politikası",
   aboutText: "macOS, Windows ve Linux'ta DOCX, DOC ve ODT belgelerini açar ve düzenler.", version: "Sürüm {0}", website: "Web sitesi", showLicenses: "Lisanslar", licenses: "Düzenleyici: docx-editor.dev (Apache-2.0). Yazı tipleri: Carlito, Caladea, Liberation, Noto ve diğerleri, kendi açık lisanslarıyla.",
   browserOnly: "Bu yalnızca masaüstü uygulamasında çalışır.",
 };
+
+/** What reads differently on a phone: there is no computer, and nothing to drag. */
+const ANDROID: Record<Language, Partial<Record<TextKey, string>>> = {
+  en: {
+    welcomeText: "Read and edit DOCX, DOC and ODT files. No other office app is needed, and your documents stay where they are.",
+    recoverText: "alwrite was closed before these documents were saved:",
+    aiSetupText: "Choose a provider first. A model that runs on a computer in your network works as well.",
+    aiProviderOpenai: "OpenAI compatible (own server or cloud)",
+    aiBaseUrlHint: "The address of the computer in your network, for example Ollama: http://192.168.1.10:11434/v1",
+    aiKeyNote: "The key is stored on this device where only alwrite can read it, and is left out of backups. It is sent to this address only.",
+    aboutText: "Opens and edits DOCX, DOC and ODT documents on Android, macOS, Windows and Linux.", browserOnly: "This works in the app only.",
+  },
+  tr: {
+    welcomeText: "DOCX, DOC ve ODT dosyalarını oku ve düzenle. Başka bir ofis uygulaması gerekmez, belgelerin olduğu yerde kalır.",
+    recoverText: "alwrite şu belgeler kaydedilmeden kapatıldı:",
+    aiSetupText: "Önce bir sağlayıcı seç. Ağındaki bir bilgisayarda çalışan model de olur.",
+    aiProviderOpenai: "OpenAI uyumlu (kendi sunucun veya bulut)",
+    aiBaseUrlHint: "Ağındaki bilgisayarın adresi, örneğin Ollama: http://192.168.1.10:11434/v1",
+    aiKeyNote: "Anahtar bu cihazda yalnızca alwrite'ın okuyabildiği bir yerde durur ve yedeklere girmez. Yalnızca bu adrese gönderilir.",
+    aboutText: "Android, macOS, Windows ve Linux'ta DOCX, DOC ve ODT belgelerini açar ve düzenler.", browserOnly: "Bu yalnızca uygulamada çalışır.",
+  },
+};
+const onAndroid = /Android/.test(navigator.userAgent);
 
 export const LANGUAGES = { en, tr };
 export type Language = keyof typeof LANGUAGES;
@@ -115,7 +144,7 @@ export function setLanguage(language: Language) {
 }
 
 export const fill = (text: string, values: (string | number)[]) => text.replace(/\{(\d)\}/g, (_, index) => String(values[Number(index)] ?? ""));
-export const t = (key: TextKey, ...values: (string | number)[]) => fill(LANGUAGES[current][key], values);
+export const t = (key: TextKey, ...values: (string | number)[]) => fill((onAndroid && ANDROID[current][key]) || LANGUAGES[current][key], values);
 
 export const percent = (zoom: number) => new Intl.NumberFormat(current, { style: "percent" }).format(zoom);
 

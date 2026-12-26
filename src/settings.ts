@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { setLanguage, systemLanguage, type Language } from "./i18n";
-import { setNativeLanguage, setNativeTheme } from "./platform";
+import { isAndroid, setNativeLanguage, setNativeTheme } from "./platform";
 
 export interface Settings {
   language: Language | "system";
@@ -27,7 +27,8 @@ function apply() {
   const language = settings.language === "system" ? systemLanguage() : settings.language;
   setLanguage(language);
   void setNativeLanguage(language).catch(console.error);
-  void setNativeTheme(settings.theme).catch(console.error);
+  // Android colours the bars around the page, which needs to know what is shown.
+  void setNativeTheme(isAndroid ? (isDark ? "dark" : "light") : settings.theme).catch(console.error);
 }
 
 export function changeSettings(change: Partial<Settings>) {
@@ -41,6 +42,11 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 export const getSettings = () => settings;
 export const useSettings = () => useSyncExternalStore(subscribe, () => settings);
 export const useDark = () => useSyncExternalStore(subscribe, () => isDark);
+
+/** A phone, where the panels lie over the document and the top bar has room for little. */
+const compact = matchMedia("(max-width: 720px) and (pointer: coarse)");
+export const isCompact = () => compact.matches;
+export const useCompact = () => useSyncExternalStore((listener) => { compact.addEventListener("change", listener); return () => compact.removeEventListener("change", listener); }, isCompact);
 
 dark.addEventListener("change", () => { apply(); listeners.forEach((listener) => listener()); });
 apply();

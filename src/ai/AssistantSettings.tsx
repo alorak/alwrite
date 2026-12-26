@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Choices } from "../components/Settings";
 import { t } from "../i18n";
-import { aiSettings, DEFAULT_URLS, desktop, saveAiSettings, type AiSettings, type Provider } from "../platform";
+import { aiSettings, DEFAULT_URLS, native, saveAiSettings, type AiSettings, type Provider } from "../platform";
 import { listModels } from "./providers";
 
 /** Chosen when the user has no other wish; the other services have no fixed name to rely on. */
@@ -40,11 +40,11 @@ export function AssistantSettings() {
           </label>
           <label>{t("aiKey")}
             <span className="input-row">
-              <input type="password" value={key} autoComplete="off" disabled={!desktop} placeholder={settings.hasKey ? t("aiKeySaved") : provider === "openai" ? t("aiKeyOptional") : ""} onChange={(event) => setKey(event.target.value)}
+              <input type="password" value={key} autoComplete="off" disabled={!native} placeholder={settings.hasKey ? t("aiKeySaved") : provider === "openai" ? t("aiKeyOptional") : ""} onChange={(event) => setKey(event.target.value)}
                 onBlur={() => { if (key) void save({}, key).then(() => setKey("")); }} />
               {settings.hasKey && <button type="button" className="secondary-button small" onClick={() => void save({}, "")}>{t("aiKeyRemove")}</button>}
             </span>
-            <small>{desktop ? t("aiKeyNote") : t("browserOnly")}</small>
+            <small>{native ? t("aiKeyNote") : t("browserOnly")}</small>
           </label>
           <label>{t("aiModel")}
             <span className="input-row">

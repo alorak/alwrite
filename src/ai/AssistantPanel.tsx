@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditorState } from "@docx-editor.dev/react";
-import { ArrowUp, Check, CircleAlert, Quote, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Check, CircleAlert, Flag, Quote, RotateCcw, Sparkles, Square, X } from "lucide-react";
 import { getUi, setUi, useUi } from "../actions";
 import { selectHasSelection } from "../components/selectors";
+import { ask } from "../dialogs";
 import type { Doc } from "../documents";
 import { t, type TextKey } from "../i18n";
-import { aiSettings, DEFAULT_URLS, type AiSettings } from "../platform";
+import { aiSettings, DEFAULT_URLS, isAndroid, openUrl, type AiSettings } from "../platform";
+import { bugs } from "../../package.json";
 import { conversationOf, type Card, type Change, type Conversation, type Entry } from "./conversation";
 import { compare } from "./diff";
 import type { Edit } from "./edits";
@@ -14,6 +16,13 @@ const LABELS: Record<Edit["action"], TextKey> = {
   replace: "aiOpReplace", insert: "aiOpInsert", delete: "aiOpDelete", style: "aiOpStyle", format: "aiOpFormat",
   insert_row: "aiOpInsertRow", delete_row: "aiOpDeleteRow", insert_table: "aiOpInsertTable", delete_table: "aiOpDeleteTable",
 };
+
+/** Google Play asks for a way to report what a model wrote. */
+async function report() {
+  const answer = await ask({ title: t("aiReport"), text: t("aiReportText"), choices: [{ id: "report", label: t("aiReportSend"), kind: "primary" }] });
+  const { email, url } = bugs as { email?: string; url: string };
+  if (answer) await openUrl(email ? `mailto:${email}?subject=${encodeURIComponent(`alwrite: ${t("aiReport")}`)}` : url);
+}
 
 /** Long unchanged stretches are only there for orientation. */
 function shorten(text: string, first: boolean, last: boolean) {
@@ -72,6 +81,7 @@ function Message({ entry, conversation, busy }: { entry: Entry; conversation: Co
       {entry.text && <div className="message-text">{entry.text}</div>}
       {entry.cards.map((card) => <SuggestionCard key={card.id} card={card} conversation={conversation} />)}
       {busy && <div className="thinking"><span className="loading-spinner" aria-hidden />{t("aiThinking")}</div>}
+      {isAndroid && !busy && (entry.text || entry.cards.length > 0) && <button type="button" className="text-button report-button" onClick={() => void report().catch(console.error)}><Flag />{t("aiReport")}</button>}
       {entry.error && <div className="message-error" role="alert"><CircleAlert />{entry.error}</div>}
     </div>
   );
@@ -92,7 +102,8 @@ export function AssistantPanel({ doc }: { doc: Doc }) {
 
   // Also after the settings dialog was closed.
   useEffect(() => { if (!panel) void aiSettings().then(setSettings, console.error); }, [panel]);
-  useEffect(() => { if (ready) input.current?.focus(); }, [!!ready]);
+  // On Android that would bring up the keyboard over the panel.
+  useEffect(() => { if (ready && !isAndroid) input.current?.focus(); }, [!!ready]);
   useEffect(() => { const box = list.current; if (box) box.scrollTop = box.scrollHeight; }, [entries]);
 
   const send = (question: string) => { if (busy || !question.trim()) return; setText(""); void conversation.send(question); };
@@ -123,7 +134,7 @@ export function AssistantPanel({ doc }: { doc: Doc }) {
       {ready && (
         <form className="assistant-input" onSubmit={(event) => { event.preventDefault(); send(text); }}>
           {hasSelection && <span className="selection-note"><Quote />{t("aiSelection")}</span>}
-          <textarea ref={input} rows={3} value={text} placeholder={t("aiPlaceholder")} aria-label={t("aiPlaceholder")} onChange={(event) => setText(event.target.value)}
+          <textarea ref={input} rows={3} enterKeyHint="send" value={text} placeholder={t("aiPlaceholder")} aria-label={t("aiPlaceholder")} onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(text); } }} />
           {busy ? <button type="button" className="send-button" title={t("aiStop")} aria-label={t("aiStop")} onClick={() => conversation.stop()}><Square /></button>
             : <button type="submit" className="send-button" disabled={!text.trim()} title={t("aiSend")} aria-label={t("aiSend")}><ArrowUp /></button>}

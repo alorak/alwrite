@@ -192,7 +192,14 @@ impl Requests {
         if let Some(client) = self.client.get() {
             return Ok(client.clone());
         }
-        let client = Client::builder()
+        let client = Client::builder();
+        #[cfg(target_os = "android")]
+        let client = client.tls_certs_only(
+            webpki_root_certs::TLS_SERVER_ROOT_CERTS
+                .iter()
+                .filter_map(|cert| reqwest::Certificate::from_der(cert).ok()),
+        );
+        let client = client
             .user_agent("alwrite")
             // A redirect could carry the key to another server.
             .redirect(Policy::none())

@@ -26,7 +26,9 @@ for (const [path, entry] of Object.entries(packages)) {
   if (path && !entry.dev && !entry.optional) add(`${path.replace(/^.*node_modules\//, "")} ${entry.version}`, entry.license, join(root, path));
 }
 
-const target = execFileSync("rustc", ["-vV"], { encoding: "utf8" }).match(/host: (.*)/)[1];
+const android = process.env.TAURI_ENV_PLATFORM === "android";
+if (android) names.push("AndroidX, Material Components, Kotlin and Jackson (Apache-2.0)"); // Gradle adds them.
+const target = android ? "aarch64-linux-android" : execFileSync("rustc", ["-vV"], { encoding: "utf8" }).match(/host: (.*)/)[1];
 const metadata = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path", join(root, "src-tauri/Cargo.toml")], { encoding: "utf8", maxBuffer: 1 << 28 }));
 const nodes = new Map(metadata.resolve.nodes.map((node) => [node.id, node]));
 const used = new Set();

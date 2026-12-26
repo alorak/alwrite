@@ -25,6 +25,33 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 macOS'ta hata ayıklama derlemesi `ALWRITE_PRINT_TO=/tam/yol.pdf` ile yazdırmayı pencere açmadan PDF'e yazar.
 
+## Android
+
+Android SDK (platform 36), NDK 28 ya da yenisi, JDK 17 ya da yenisi ve Rust hedefleri gerekir:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+```
+
+`ANDROID_HOME`, `NDK_HOME` ve `JAVA_HOME` tanımlı olmalıdır; Android Studio'nun içindeki JDK yeter.
+
+```bash
+npm run tauri -- android dev
+```
+
+```bash
+npm run tauri -- android build --target aarch64 armv7 x86_64 --aab --apk
+```
+
+Çıktılar `src-tauri/gen/android/app/build/outputs` altındadır. `src-tauri/gen/android/keystore.properties` varsa (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) yükleme anahtarıyla, yoksa hata ayıklama anahtarıyla imzalanır. `tauri android init` yeniden çalıştırılmamalıdır; elle yapılan değişiklikleri siler.
+
+- `scripts/check-android.sh <klasör>` paketlerin Play kurallarına uyduğunu denetler.
+- `scripts/smoke-android.sh <apk>` çalışan emülatörde uygulamayı bir kullanıcı gibi dener. Kurulu alwrite'ı ve ayarlarını siler.
+
+`.github/workflows/android.yml` ikisini de her pull request'te çalıştırır. Bilgisayar paketlerinden ayrıdır, onların sürümünü durdurmaz.
+
+Yayımlama adımları: [google-play.md](google-play.md).
+
 ## Paketler
 
 | Sistem | Komut | Çıktı (`src-tauri/target/…/release/bundle`) |
@@ -32,6 +59,8 @@ macOS'ta hata ayıklama derlemesi `ALWRITE_PRINT_TO=/tam/yol.pdf` ile yazdırmay
 | macOS | `npm run build -- --target universal-apple-darwin` | `dmg/*.dmg` |
 | Linux | `npm run build` | `deb/*.deb` |
 | Windows | `npm run build` | `nsis/*-setup.exe` |
+
+Android paketleri yukarıda anlatılır.
 
 macOS'ta DMG penceresinin düzeni için Finder'a otomasyon izni istenir. İzin vermeden paketlemek için komutun başına `CI=true` yazın.
 
@@ -47,6 +76,8 @@ Her sistem kendi paketini üretir. `.github/workflows/desktop.yml` üçünü de 
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
+Aynı etiket Android paketlerini de üretir; bunlar sürüme eklenmez, Actions'tan alınıp Play Console'a yüklenir.
+
 Etiket sürümle uyuşmazsa iş akışı durur. Uyuşursa paketler denenir, önce taslak bir sürüme yüklenir, hepsi tamamlanınca yayımlanır.
 
 ## İmza
@@ -55,4 +86,4 @@ Paketler imzasızdır (macOS'ta yalnızca ad-hoc imza vardır), bu yüzden ilk a
 
 ## Düzenleyici motorunu güncellemek
 
-`@docx-editor.dev/*` sürümleri birlikte ve sabit yükseltilir. Yükselttikten sonra şunları deneyin: uzun bir belgeyi yazdırma (`data-docx-layout-pending`), koyu tema (`--doc-*`; sayfanın içi beyaz kalmalı), sayfa sonu olan bir belge.
+`@docx-editor.dev/*` sürümleri birlikte ve sabit yükseltilir. Yükselttikten sonra şunları deneyin: Android'de öneriyle ve otomatik düzeltmeyle yazma (`android.ts`), uzun bir belgeyi yazdırma (`data-docx-layout-pending`), koyu tema (`--doc-*`; sayfanın içi beyaz kalmalı), sayfa sonu olan bir belge.

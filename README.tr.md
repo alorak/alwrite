@@ -7,8 +7,8 @@
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 <p align="center">
-  macOS, Windows ve Linux'ta <b>DOCX</b>, <b>DOC</b> ve <b>ODT</b> belgelerini açar ve düzenler.<br>
-  Microsoft Office ya da LibreOffice gerekmez. Belgeleriniz bilgisayarınızda kalır.
+  macOS, Windows, Linux ve Android'de <b>DOCX</b>, <b>DOC</b> ve <b>ODT</b> belgelerini açar ve düzenler.<br>
+  Microsoft Office ya da LibreOffice gerekmez. Belgeleriniz cihazınızda kalır.
 </p>
 
 <p align="center">
@@ -35,6 +35,8 @@ Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indir
 | **Windows** 10/11 x64 | `-setup.exe` | İmzasızdır, SmartScreen uyarabilir: **Ek bilgi → Yine de çalıştır** |
 | **Ubuntu** 24.04+, **Debian** 13+, x86_64 | `.deb` | `sudo apt install ./alwrite_*_amd64.deb` |
 
+**Android** 8 ve üzeri telefon ve tabletler: Google Play için hazırlanıyor. O zamana kadar [Android app](https://github.com/alorak/alwrite/actions/workflows/android.yml) işinin her çalışmasında denemelik, test anahtarıyla imzalı bir APK bulunur.
+
 ## Dosya biçimleri
 
 | Biçim | Açma | Kaydetme |
@@ -47,9 +49,9 @@ DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler,
 
 ## Yapay zekâ asistanı
 
-Asistan, **Ayarlar**'da bir sağlayıcı seçene kadar kapalıdır: Claude, Gemini ya da Ollama ve LM Studio gibi yerel olanlar dahil OpenAI protokolünü konuşan herhangi bir sunucu. Kendi API anahtarınızı kullanırsınız. Anahtar bilgisayarınızda, yalnızca kendi kullanıcı hesabınızın okuyabildiği bir dosyada durur.
+Asistan, **Ayarlar**'da bir sağlayıcı seçene kadar kapalıdır: Claude, Gemini ya da Ollama ve LM Studio gibi yerel olanlar dahil OpenAI protokolünü konuşan herhangi bir sunucu. Kendi API anahtarınızı kullanırsınız. Anahtar bilgisayarınızda, yalnızca kendi kullanıcı hesabınızın okuyabildiği bir dosyada, Android'de uygulamanın özel alanında durur.
 
-Mesaj gönderdiğinizde açık belgenin metni seçtiğiniz sağlayıcıya gider. Asistan kullanılmadıkça alwrite hiçbir ağ bağlantısı kurmaz.
+Mesaj gönderdiğinizde açık belgenin metni seçtiğiniz sağlayıcıya gider. Asistan kullanılmadıkça alwrite hiçbir ağ bağlantısı kurmaz. Ayrıntısı [gizlilik politikasında](PRIVACY.tr.md).
 
 ## Kısayollar
 
@@ -73,7 +75,7 @@ npm ci
 npm run dev
 ```
 
-Ayrıntılar: [mimari](docs/mimari.md), [geliştirme ve sürüm çıkarma](docs/gelistirme.md).
+Ayrıntılar: [mimari](docs/mimari.md), [geliştirme ve sürüm çıkarma](docs/gelistirme.md), [Google Play](docs/google-play.md).
 
 ## Lisans
 

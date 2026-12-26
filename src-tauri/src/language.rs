@@ -9,6 +9,7 @@ use std::{
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(desktop)]
 use crate::menu;
 
 const LANGUAGES: [&str; 2] = ["en", "tr"];
@@ -113,10 +114,11 @@ pub fn set_language(app: AppHandle, language: String) -> Result<(), String> {
             eprintln!("Saving the language failed: {error}");
         }
     }
+    #[cfg(desktop)]
     menu::build(&app)
         .and_then(|menu| app.set_menu(menu))
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -140,9 +142,12 @@ mod tests {
         let sources = [
             include_str!("ai.rs"),
             include_str!("files.rs"),
+            include_str!("files/android.rs"),
+            include_str!("files/desktop.rs"),
             include_str!("links.rs"),
             include_str!("menu.rs"),
             include_str!("print.rs"),
+            include_str!("print/android.rs"),
             include_str!("print/linux.rs"),
             include_str!("print/macos.rs"),
             include_str!("print/windows.rs"),

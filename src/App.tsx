@@ -6,7 +6,7 @@ import { DocumentView } from "./components/DocumentView";
 import { SettingsDialog, AboutDialog } from "./components/Settings";
 import { Topbar } from "./components/Topbar";
 import { Welcome } from "./components/Welcome";
-import { offerDrafts, openDropped, openWaitingFiles, useDocuments } from "./documents";
+import { openDropped, start, useDocuments } from "./documents";
 import { t, useLanguage } from "./i18n";
 import { onHostAction, setTitle } from "./platform";
 
@@ -20,8 +20,7 @@ export function App() {
 
   useEffect(() => {
     const stop = onHostAction(({ action }) => runOnce(action, "menu"));
-    void openWaitingFiles();
-    void offerDrafts().catch(console.error);
+    void start().catch(console.error);
     // Before the editor sees the keys.
     window.addEventListener("keydown", onKeyDown, true);
     const over = (event: DragEvent) => {
