@@ -1,17 +1,20 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useDialogs, type Question } from "../dialogs";
 import { t } from "../i18n";
 
 export function Dialog({ eyebrow, title, onClose, className = "", children }: { eyebrow?: string; title: string; onClose: () => void; className?: string; children: ReactNode }) {
   const element = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // A layout effect, as closing gives the focus back only while the dialog is still in the page.
+  useLayoutEffect(() => {
     const dialog = element.current!;
     dialog.showModal();
+    // Enter gives the usual answer. Without one nothing looks chosen, not even the close button.
+    (dialog.querySelector<HTMLElement>(".dialog-actions .primary-button") ?? dialog).focus();
     return () => dialog.close();
   }, []);
   return (
-    <dialog ref={element} className={`dialog ${className}`} aria-label={title}
+    <dialog ref={element} tabIndex={-1} className={`dialog ${className}`} aria-label={title}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="dialog-body">
@@ -33,7 +36,7 @@ function QuestionDialog({ question }: { question: Question }) {
       <div className="dialog-actions">
         <button type="button" className="text-button" onClick={() => question.answer(null)}>{t("cancel")}</button>
         {[...question.choices].reverse().map((choice) => (
-          <button key={choice.id} type="button" autoFocus={choice.kind === "primary"} title={choice.note}
+          <button key={choice.id} type="button" title={choice.note}
             className={choice.kind === "primary" ? "primary-button" : `secondary-button${choice.kind === "danger" ? " danger" : ""}`} onClick={() => question.answer(choice.id)}>
             {choice.label}
           </button>

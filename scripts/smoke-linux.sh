@@ -68,7 +68,8 @@ xdotool key F11; sleep 2; shot fullscreen; xdotool key F11; sleep 2
 
 # Unsaved work is asked about, and survives an app that is killed.
 timeout 20 alwrite smoke/first.docx || fail "second launch did not end"
-sleep 3; wmctrl -a alwrite; sleep 1
+wait_for "the open document came to the front" xdotool search --name '^first.docx'
+sleep 1; wmctrl -a alwrite; sleep 1
 xdotool type --delay 60 "DRAFT "; sleep 1
 xdotool key ctrl+q; sleep 4; shot unsaved
 process_count_is 1 || fail "quit without asking about unsaved changes"
@@ -78,7 +79,9 @@ pkill -9 -x alwrite; sleep 2
 alwrite >>smoke/app.log 2>&1 &
 wait_for "window after a crash" has_window
 sleep 6; shot recovery
-xdotool key Return; sleep 5; shot recovered
+xdotool key Return                                      # The usual answer opens the draft.
+wait_for "the recovered document is open" xdotool search --name '^first.docx'
+sleep 3; shot recovered
 cmp tests/fixtures/rapor.docx smoke/first.docx || fail "unsaved text reached the file"
 
 # With nothing unsaved the app just ends.

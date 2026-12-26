@@ -230,6 +230,7 @@ input[type="checkbox"] { accent-color: var(--al-accent); margin: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .drop-overlay { position: fixed; z-index: 1300; inset: 0; display: grid; place-items: center; pointer-events: none; background: var(--al-overlay); border: 4px dashed var(--al-accent-border); }
 .drop-overlay > div { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--al-accent-text); } .drop-overlay strong { font-size: 22px; }
+.dialog:focus { outline: none; }
 .dialog { width: min(470px, calc(100vw - 30px)); max-height: min(720px, calc(100dvh - 26px)); margin: auto; padding: 0; overflow: auto; border: 1px solid var(--al-border); border-radius: 18px; background: var(--al-surface); color: var(--al-text); box-shadow: 0 25px 80px var(--al-shadow); }
 .dialog::backdrop { background: #101c3199; }
 .dialog-body { padding: 24px; }

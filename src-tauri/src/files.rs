@@ -96,6 +96,18 @@ fn register(app: &AppHandle, path: PathBuf, stamp: Option<Stamp>) -> FileRef {
     file
 }
 
+/// The number a file already has, so that the page finds its open document again.
+/// After "Save As" onto an open file there are two; the later one wrote it last.
+fn number_of(known: &HashMap<u32, Known>, path: &Path) -> Option<u32> {
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.into());
+    let wanted = real(path);
+    known
+        .iter()
+        .filter(|(_, file)| real(&file.path) == wanted)
+        .map(|(id, _)| *id)
+        .max()
+}
+
 fn is_document(path: &Path) -> bool {
     path.extension().is_some_and(|extension| {
         EXTENSIONS
@@ -127,7 +139,15 @@ pub fn open(app: &AppHandle, paths: Vec<PathBuf>) {
         })
         .map(|path| {
             remember(app, &path);
-            register(app, path, None)
+            let number = number_of(&app.state::<Files>().known.lock().unwrap(), &path);
+            match number {
+                Some(id) => FileRef {
+                    id,
+                    name: file_name(&path),
+                    folder: folder_name(app, &path),
+                },
+                None => register(app, path, None),
+            }
         })
         .collect();
     if files.is_empty() {
@@ -600,6 +620,24 @@ mod tests {
             from_arguments(arguments.into_iter(), &folder),
             [folder.join("a.docx"), absolute]
         );
+    }
+
+    #[test]
+    fn a_file_keeps_its_number_whatever_way_it_is_named() {
+        let folder = folder("number");
+        for name in ["a.docx", "b.docx"] {
+            fs::write(folder.join(name), "x").unwrap();
+        }
+        let file = |path: PathBuf| Known { path, stamp: None };
+        let known = HashMap::from([
+            (1, file(folder.join("a.docx"))),
+            (2, file(folder.join("b.docx"))),
+            (3, file(folder.join("a.docx"))),
+        ]);
+        let named = folder.join("..").join(folder.file_name().unwrap());
+        assert_eq!(number_of(&known, &named.join("a.docx")), Some(3));
+        assert_eq!(number_of(&known, &folder.join("b.docx")), Some(2));
+        assert_eq!(number_of(&known, &folder.join("c.docx")), None);
     }
 
     #[test]
