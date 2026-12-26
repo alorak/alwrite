@@ -485,8 +485,9 @@ class OdtWriter {
           bottom: cell.borders?.bottom ?? (y + down < table.rows.length ? insideH : bottom),
           right: cell.borders?.right ?? (x < row.cells.length - 1 ? insideV : right),
         };
+        const inside = { ...table.margins, ...cell.margins };
         const cellStyle = this.styles.name("Cell", (name) => tag("style:style", { "style:name": name, "style:family": "table-cell" },
-          tag("style:table-cell-properties", { "fo:padding-left": "0.19cm", "fo:padding-right": "0.19cm", "fo:padding-top": "0cm", "fo:padding-bottom": "0cm",
+          tag("style:table-cell-properties", { ...Object.fromEntries(SIDES.map((side) => [`fo:padding-${side}`, cm(inside[side] ?? 0)])),
             "fo:background-color": cell.background && `#${cell.background.toLowerCase()}`,
             "style:vertical-align": cell.align === "center" ? "middle" : cell.align, ...borderAttrs(edges) })));
         return tag("table:table-cell", { "table:style-name": cellStyle, "table:number-columns-spanned": cell.span > 1 ? cell.span : undefined,

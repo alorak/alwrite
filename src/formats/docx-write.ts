@@ -2,7 +2,7 @@
 
 import { imageExtension, zip } from "./bytes";
 import type {
-  Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Paragraph,
+  Block, Border, Borders, CharProps, Comment, DocModel, Float, HeaderFooter, ImageData, Inline, ListDef, ListLevel, Margins, Paragraph,
   ParaProps, Revision, Section, Table, Tracked,
 } from "./model";
 import { SIDES, sameRevision, type PageBorder } from "./model";
@@ -231,7 +231,8 @@ class DocxWriter {
         table.align && table.align !== "left" && tag("w:jc", { "w:val": table.align }),
         table.indent !== undefined && tag("w:tblInd", { "w:w": Math.round(table.indent), "w:type": "dxa" }),
         optional("w:tblBorders", borders(table.borders)),
-        tag("w:tblLayout", { "w:type": "fixed" })),
+        tag("w:tblLayout", { "w:type": "fixed" }),
+        optional("w:tblCellMar", margins(table.margins))),
       tag("w:tblGrid", null, ...table.columns.map((width) => tag("w:gridCol", { "w:w": Math.round(width) }))),
       ...table.rows.map((row) => {
         let column = 0;
@@ -247,6 +248,7 @@ class DocxWriter {
                 cell.merge && tag("w:vMerge", { "w:val": cell.merge === "start" ? "restart" : "continue" }),
                 optional("w:tcBorders", borders(cell.borders)),
                 cell.background && shade(cell.background),
+                optional("w:tcMar", margins(cell.margins)),
                 cell.align && tag("w:vAlign", { "w:val": cell.align })),
               this.blocks(cell.blocks, part, true));
           }));
@@ -431,6 +433,9 @@ function borders(set: Borders | undefined): string {
   const names = { top: "top", left: "left", bottom: "bottom", right: "right", insideH: "insideH", insideV: "insideV" } as const;
   return (Object.keys(names) as (keyof Borders)[]).map((side) => set?.[side] && border(names[side], set[side]!)).filter(Boolean).join("");
 }
+
+const margins = (set: Margins | undefined) =>
+  SIDES.map((side) => set?.[side] !== undefined && tag(`w:${side}`, { "w:w": Math.round(set[side]!), "w:type": "dxa" })).filter(Boolean).join("");
 
 const border = (name: string, { style, size, color }: Border) =>
   tag(`w:${name}`, { "w:val": style, "w:sz": style === "none" ? 0 : Math.max(2, size), "w:space": 0, "w:color": color });

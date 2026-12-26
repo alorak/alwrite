@@ -4,7 +4,7 @@
 import { imageExtension, unzip } from "./bytes";
 import {
   FormatError, SIDES, emptySection, localTime, type Block, type Border, type Borders, type Cell, type CharProps, type Comment, type DocModel,
-  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Paragraph, type ParaProps, type Revision, type Section,
+  type Float, type ImageData, type Inline, type ListDef, type ListLevel, type Margins, type Paragraph, type ParaProps, type Revision, type Section,
   type Style, type Table, type Tracked,
 } from "./model";
 import { child, descendants, elements, parseXml, textOf, type XmlElement } from "./xml";
@@ -38,6 +38,9 @@ export function readDocx(bytes: Uint8Array): DocModel {
 class DocxReader {
   private readonly theme: Record<string, string> = {};
   private readonly tableStyles = new Map<string, XmlElement>();
+  private plainTable?: string;
+  /** Before Word 2013 the indent of a table was that of the text in it. */
+  private indentsText = true;
   private readonly lists: ListDef[] = [];
   private readonly listIds = new Map<string, number>();
   private readonly losses: DocModel["losses"] = new Set();
@@ -89,11 +92,13 @@ class DocxReader {
       for (const note of elements(this.xml(target), `w:${kind}`)) this.notes[kind].set(note.attrs["w:id"] ?? "", note);
     }
 
+    const settings = related("settings");
+    const mode = elements(child(settings, "w:compat"), "w:compatSetting").find((setting) => setting.attrs["w:name"] === "compatibilityMode");
+    this.indentsText = (number(mode?.attrs["w:val"]) ?? 12) < 15;
     this.readComments(main, body);
 
     const sections: Section[] = [];
     let blocks: Block[] = [];
-    const settings = related("settings");
     const evenPages = on(settings, "w:evenAndOddHeaders") === true;
     const finish = (properties: XmlElement | undefined) => {
       sections.push(this.section(properties, blocks, sections[sections.length - 1], evenPages, main));
@@ -182,7 +187,10 @@ class DocxReader {
     for (const element of elements(root, "w:style")) {
       const id = element.attrs["w:styleId"] ?? "";
       const type = element.attrs["w:type"];
-      if (type === "table") this.tableStyles.set(id, element);
+      if (type === "table") {
+        this.tableStyles.set(id, element);
+        if (/^(1|true|on)$/.test(element.attrs["w:default"] ?? "")) this.plainTable = id;
+      }
       if (type !== "paragraph" && type !== "character") continue;
       const isDefault = type === "paragraph" && /^(1|true|on)$/.test(element.attrs["w:default"] ?? "");
       if (isDefault) this.defaultStyle = id;
@@ -595,37 +603,45 @@ class DocxReader {
 
   // ---- Tables --------------------------------------------------------------
 
-  private tableStyle(id: string | undefined, depth = 0): { borders?: Borders; cell?: Borders; background?: string } {
+  private tableStyle(id: string | undefined, depth = 0): { borders?: Borders; margins?: Margins } {
     const style = this.tableStyles.get(id ?? "");
     if (!style || depth > 10) return {};
     const base = this.tableStyle(val(style, "w:basedOn"), depth + 1);
-    return { borders: { ...base.borders, ...borders(child(child(style, "w:tblPr"), "w:tblBorders")) } };
+    const own = child(style, "w:tblPr");
+    return { borders: { ...base.borders, ...borders(child(own, "w:tblBorders")) }, margins: { ...base.margins, ...margins(child(own, "w:tblCellMar")) } };
   }
 
   private table(element: XmlElement, part: Part): Table {
     const properties = child(element, "w:tblPr");
     const align = val(properties, "w:jc");
-    const edges = { ...this.tableStyle(val(properties, "w:tblStyle")).borders, ...borders(child(properties, "w:tblBorders")) };
+    const style = this.tableStyle(val(properties, "w:tblStyle") ?? this.plainTable);
+    const edges = { ...style.borders, ...borders(child(properties, "w:tblBorders")) };
+    const inside = { ...style.margins, ...margins(child(properties, "w:tblCellMar")) };
+    const indent = number(child(properties, "w:tblInd")?.attrs["w:w"]);
     const table: Table = {
       type: "table", columns: elements(child(element, "w:tblGrid"), "w:gridCol").map((column) => number(column.attrs["w:w"]) ?? 1000),
       align: align === "center" ? "center" : align === "right" || align === "end" ? "right" : undefined,
-      indent: number(child(properties, "w:tblInd")?.attrs["w:w"]), borders: Object.keys(edges).length ? edges : undefined, rows: [],
+      indent: this.indentsText && inside.left ? (indent ?? 0) - inside.left : indent,
+      borders: Object.keys(edges).length ? edges : undefined, margins: Object.keys(inside).length ? inside : undefined, rows: [],
     };
     for (const row of this.unwrapped(element)) {
       if (row.name !== "w:tr") continue;
       const about = child(row, "w:trPr");
+      const others = margins(child(child(row, "w:tblPrEx"), "w:tblCellMar"));
       const cells: Cell[] = [];
       for (const item of this.unwrapped(row)) {
         if (item.name !== "w:tc") continue;
         const own = child(item, "w:tcPr");
         const merge = child(own, "w:vMerge");
         const vertical = val(own, "w:vAlign");
+        const beside = { ...others, ...margins(child(own, "w:tcMar")) };
         cells.push({
           span: Math.max(1, number(val(own, "w:gridSpan")) ?? 1),
           merge: merge ? (merge.attrs["w:val"] === "restart" ? "start" : "continue") : undefined,
           width: child(own, "w:tcW")?.attrs["w:type"] === "dxa" ? number(child(own, "w:tcW")?.attrs["w:w"]) : undefined,
           background: shade(own), borders: borders(child(own, "w:tcBorders")),
           align: vertical === "center" || vertical === "bottom" ? vertical : undefined,
+          margins: Object.keys(beside).length ? beside : undefined,
           blocks: this.blocks(item, part),
         });
       }
@@ -678,6 +694,16 @@ function anchor(place: XmlElement): Float {
     wrap: child(place, "wp:wrapNone") ? "none" : child(place, "wp:wrapTopAndBottom") ? "topAndBottom" : "square",
     behind: /^(1|true)$/.test(place.attrs.behindDoc ?? ""),
   };
+}
+
+function margins(element: XmlElement | undefined): Margins {
+  const out: Margins = {};
+  for (const [side, names] of [["top", ["w:top"]], ["left", ["w:left", "w:start"]], ["bottom", ["w:bottom"]], ["right", ["w:right", "w:end"]]] as const) {
+    const found = names.map((name) => child(element, name)).find(Boolean);
+    const type = found?.attrs["w:type"] ?? "dxa";
+    if (found && (type === "dxa" || type === "nil")) out[side] = type === "nil" ? 0 : number(found.attrs["w:w"]) ?? 0;
+  }
+  return out;
 }
 
 function borders(element: XmlElement | undefined): Borders | undefined {

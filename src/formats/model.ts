@@ -151,6 +151,9 @@ export interface Paragraph extends Tracked {
   children: Inline[];
 }
 
+/** Between the edge of a cell and its text. */
+export type Margins = Partial<Record<Side, number>>;
+
 export interface Cell {
   span: number;
   merge?: "start" | "continue"; // vertical
@@ -158,6 +161,8 @@ export interface Cell {
   background?: string;
   borders?: Borders;
   align?: "top" | "center" | "bottom";
+  /** Only what differs from the table. */
+  margins?: Margins;
   blocks: Block[];
 }
 
@@ -171,8 +176,10 @@ export interface Table {
   type: "table";
   columns: number[];
   align?: "left" | "center" | "right";
+  /** Where the left edge is, not the text in the first cell. */
   indent?: number;
   borders?: Borders;
+  margins?: Margins;
   rows: Row[];
 }
 
@@ -282,4 +289,20 @@ export function plainText(blocks: Block[]): string {
   return blocks.map((block) => block.type === "paragraph"
     ? block.children.map(inline).join("")
     : block.rows.map((row) => row.cells.map((cell) => plainText(cell.blocks)).join("\t")).join("\n")).join("\n");
+}
+
+/** Gives the table the margins that most cells have, so that only the others need their own. */
+export function shareMargins(table: Table) {
+  const cells = table.rows.flatMap((row) => row.cells);
+  const key = (margins?: Margins) => SIDES.map((side) => margins?.[side] ?? 0).join();
+  const counts = new Map<string, number>();
+  for (const { margins } of cells) counts.set(key(margins), (counts.get(key(margins)) ?? 0) + 1);
+  const [common] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (common === undefined) return;
+  const values = common.split(",").map(Number);
+  table.margins = Object.fromEntries(SIDES.map((side, i) => [side, values[i]]));
+  for (const cell of cells) {
+    if (key(cell.margins) === common) delete cell.margins;
+    else cell.margins = Object.fromEntries(SIDES.map((side) => [side, cell.margins?.[side] ?? 0]).filter(([side, size]) => size !== table.margins![side as Side]));
+  }
 }
