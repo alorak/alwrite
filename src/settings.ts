@@ -7,10 +7,14 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   openMode: "edit" | "view";
   outline: boolean;
+  /** The list of comments and changes, for documents that have any. */
+  review: boolean;
+  /** Deleted and inserted text is marked, instead of showing the outcome alone. */
+  changes: boolean;
 }
 
 const KEY = "settings";
-const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false };
+const DEFAULTS: Settings = { language: "system", theme: "system", openMode: "edit", outline: false, review: true, changes: true };
 const listeners = new Set<() => void>();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 

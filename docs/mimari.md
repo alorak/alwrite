@@ -31,7 +31,7 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 - `scripts/patch-editor.mjs`: `npm install` sonrasında motorda Word'den ayrılan yerleri düzeltir. Motorun sürümü değişip kod uymazsa kurulum durur.
 - `doc-read.ts`: Word 97–2003 ikili biçimi [MS-DOC]. Kutusu `ole.ts`, çizimleri `escher.ts`. Uzun satır özellikleri ayrı `Data` akışındadır.
 - `doc-old.ts`: Word 6/95 dosyalarından yalnızca metin.
-- Değişiklik izleme: silinenler atılır, eklenenler kalır. Sonu silinmiş paragraf bir sonrakiyle birleşir.
+- DOC ve ODT'de değişiklik izleme: silinenler atılır, eklenenler kalır. Sonu silinmiş paragraf bir sonrakiyle birleşir.
 - Bozuk dosya uygulamayı düşürmez: isteğe bağlı parçalar `optional()` içinde okunur, kalan hatalar `FormatError` olur.
 
 ## Ön yüz (`src/`)
@@ -44,8 +44,18 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 | `android.ts` | Düzenleyicinin dokunmatik ekran ve ekran klavyesiyle çalışması için gerekenler |
 | `components/DocumentView.tsx` | Bir belgenin düzenleyicisi, araç çubuğu ve bölmeleri |
 | `components/PrintView.tsx` | Yazdırma ve PDF |
+| `components/ReviewPane.tsx`, `review.ts` | Yorumlar ve izlenen değişiklikler |
+| `charts/` | Grafikler |
 | `page-breaks.ts` | WebKit'in sayfa sonu karakterini kutu olarak çizmesini önleyen boş yazı tipi |
 | `styles.css` | alpdf'in tasarım dili; roller `--al-*`, motorunkiler `--doc-*` |
+
+### Grafikler, yorumlar ve değişiklikler
+
+Motorun ücretsiz sürümü bunları dosyada korur ama göstermez. Açık lisanslı kısmındaki bağlantı noktalarına kendi modüllerimiz takılıdır; ücretli paket kullanılmaz ve örnek alınmaz.
+
+- **Grafikler.** `read.ts` dosyada kayıtlı değerleri okur, `draw.ts` bunları şekil ve yazıya çevirir, `format.ts` sayı biçimlerini uygular, `index.ts` sonucu motora verir. Motor çizimi kırpmaz; eksenin dışında kalan kısmı `draw.ts` keser. Yüzey grafikleri ile yedek resmi olmayan yeni Word grafikleri (`chartex`) çizilmez, yerlerinde kutu kalır.
+- **Yorumlar ve değişiklikler.** Motor listeyi her tuşta ister. `review.ts` belge ağacının değişmeyen parçalarının aynı nesne kalmasına dayanır: işaretli paragraflara dokunulmadıysa önceki yanıtı verir. Metin kutuları dosyada iki kez durduğundan eski Word için olan kopya sayılmaz.
+- Yazılan metin izlenmez; belge izleme istiyorsa uyarı çıkar. Yazdırma ve PDF ekranda görünen hâli verir.
 
 ### Yazdırma ve PDF
 
