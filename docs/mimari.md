@@ -72,7 +72,7 @@ Sayfa, dönüştürücüler ve asistan bilgisayardakiyle aynıdır. `lib.rs` iki
 - **Kaydetme.** Hedef dosya yerinde yazılır, çünkü yeni dosyayı yerine koymanın yolu yoktur. Bu yüzden önce taslak saklanır. Yazma hakkı yoksa (çoğu e-posta eki) yer sorulur. Değişiklik denetimi yalnızca cihazın kendi depolamasında yapılır; bulut uygulamaları saati sonradan düzeltir ve boşuna uyarı çıkarırdı.
 - **Son dosyalar.** Listeye yalnızca hakkı kalıcı olan dosyalar girer; listeden düşenin hakkı geri verilir.
 - **Tek pencere.** `launchMode="singleTask"`: dışarıdan gelen belge açık uygulamada sekme olur.
-- **Arka planda kapanma.** Uygulama ekrandan çıkarken taslaklar ve açık dosyaların listesi (`session.json`) yazılır. Android uygulamayı bitirip geri getirirse belgeler yeniden açılır, kaydedilmemişler sorulur.
+- **Arka planda kapanma.** Uygulama ekrandan çıkarken taslaklar ve açık dosyaların listesi (`session.json`) yazılır. Android uygulamayı bitirip geri getirirse belgeler kaydedilmemiş değişiklikleriyle, sormadan geri gelir. Uygulama başka yoldan kapandıysa taslaklar masaüstündeki gibi sorulur.
 - **PDF.** `WebView`'ın yazdırma bağdaştırıcısı doğrudan sürülür ve bir dosyaya yazar. Gereken iki sınıfın kurucuları SDK'da gizlidir, bu yüzden `PdfPrint.kt` `android.print` paketindedir.
 - **Klavye.** Motor, yazılanı bir kare sonra çizer; ekran klavyesi ise hemen okur ve sözcükleri bozar. `android.ts` çizimi aynı olayın içinde bitirir. Metin dışına dokunmak klavyeyi açmaz, uzun basış Android'in kendi seçim menüsünü açar.
 - **Bayt aktarımı.** Android'in web görünümü istek gövdesini uygulamaya vermez; belgeler sayfadan base64 olarak gider.
@@ -92,4 +92,4 @@ Asistan belgeyi değiştirmez, öneri yapar. Model bir araç çağrısıyla değ
 - Bol resimli belgeler çok bellek kullanır (altı büyük belgede 2,7 GB ölçüldü).
 - Pencereye bırakılan dosyanın yolu bilinmez, bu yüzden Kaydet yer sorar.
 - Kendini güncelleme yoktur; Android'de Play günceller.
-- Android'de uzun belgeler çok bellek ister (97 sayfada sayfa süreci 670–880 MB ölçüldü).
+- Android'de uzun belgeler çok bellek ister (97 sayfalık metin açıkken sayfa süreci 520 MB ölçüldü).

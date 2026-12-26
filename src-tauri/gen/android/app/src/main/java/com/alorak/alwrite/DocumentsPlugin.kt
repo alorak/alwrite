@@ -96,7 +96,8 @@ class DocumentsPlugin(private val activity: Activity) : Plugin(activity) {
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))
             Intent.ACTION_SEND_MULTIPLE -> streams(intent)
             else -> emptyList()
-        }.filter { it.scheme == "content" }
+        // Nobody else may point at files of our own.
+        }.filter { it.scheme == "content" && it.authority?.startsWith(activity.packageName) == false }
         if (uris.isEmpty()) return
         thread {
             keep(uris)

@@ -56,6 +56,10 @@ struct Arrival {
 
 /// Listens to what other apps send, from the start of the app until its end.
 pub fn listen(app: &AppHandle) {
+    // Left behind if the app was ended on the way.
+    if let Ok(folder) = parcels(app) {
+        let _ = fs::remove_dir_all(folder);
+    }
     let handle = app.clone();
     let channel = Channel::<Value>::new(move |body| {
         let arrival: Arrival = match body {
@@ -125,13 +129,17 @@ fn known(state: &Files, id: u32) -> Result<Document, String> {
     known.ok_or(t("The file is no longer available.").into())
 }
 
+fn parcels(app: &AppHandle) -> Result<PathBuf, String> {
+    let folder = app.path().app_cache_dir().map(|dir| dir.join("parcels"));
+    folder.map_err(|error| error.to_string())
+}
+
 /// A file of our own for the bytes on their way; gone when it is dropped.
 pub(crate) struct Parcel(PathBuf);
 
 impl Parcel {
     pub(crate) fn new(app: &AppHandle) -> Result<Self, String> {
-        let folder = app.path().app_cache_dir().map(|dir| dir.join("parcels"));
-        let folder = folder.map_err(|error| error.to_string())?;
+        let folder = parcels(app)?;
         private_folder(&folder).map_err(|error| error.to_string())?;
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         Ok(Self(folder.join(id.to_string())))
