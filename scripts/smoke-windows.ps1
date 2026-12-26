@@ -8,6 +8,7 @@ New-Item -ItemType Directory smoke | Out-Null
 foreach ($kind in "docx", "doc", "odt") { Copy-Item "tests/fixtures/rapor.$kind" "smoke/first.$kind" }
 $second = "ikinci $([char]0x11F).docx"
 Copy-Item tests/fixtures/rapor.docx "smoke/$second"
+Copy-Item tests/fixtures/yenilikler.docx smoke/
 $drafts = Join-Path $env:APPDATA "com.alorak.alwrite\drafts"
 
 function Save-Screen($name) {
@@ -127,3 +128,27 @@ Wait-For "window" { Test-Window }
 Start-Sleep 8; Save-Screen dark
 [Win]::Close([Win]::Shown((Get-App)[0].Id))
 Wait-For "closing ends the app" { (Get-App).Count -eq 0 }
+
+# Charts, comments, tracked changes, line numbers and text effects, on the screen and on paper.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Find-Button($name) {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $window = $automation::FromHandle([Win]::Shown((Get-App)[0].Id))
+  $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, $name))
+}
+Start-Process $exe -ArgumentList "smoke\yenilikler.docx"
+Wait-For "window" { Test-Window }
+Start-Sleep 8; Save-Screen features
+Wait-For "the notice about tracked changes" { $script:button = Find-Button "Enter name"; $null -ne $script:button }
+$script:button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep 2; Save-Screen name
+Send-ToApp "Smoke{ENTER}"; Start-Sleep 1
+Send-ToApp "TRACKED "
+Send-ToApp "^s"
+Wait-For "what is typed is a tracked change" { [bool](node scripts/docx-text.mjs smoke/yenilikler.docx --added | Select-String -SimpleMatch "Smoke: TRACKED" -CaseSensitive) }
+Save-Screen tracked
+Send-ToApp "^{END}"; Start-Sleep 3; Save-Screen charts
+Send-ToApp "^+p"; Start-Sleep 4; $shell.SendKeys("{ENTER}")
+Wait-For "a PDF is written" { (Test-Path smoke/yenilikler.pdf) -and (Get-Item smoke/yenilikler.pdf).Length -gt 0 }
+$pages = [regex]::Matches([Text.Encoding]::GetEncoding("iso-8859-1").GetString([IO.File]::ReadAllBytes((Resolve-Path smoke/yenilikler.pdf).Path)), "/Type\s*/Page\b").Count
+if ($pages -ne 2) { throw "FAILED: the PDF has $pages pages instead of 2" }

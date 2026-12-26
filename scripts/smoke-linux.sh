@@ -14,7 +14,7 @@ export XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE
 rm -rf smoke; mkdir smoke
 trap 'pkill -x alwrite || true; rm -rf "$scratch"' EXIT
 for kind in docx doc odt; do cp "tests/fixtures/rapor.$kind" "smoke/first.$kind"; done
-cp tests/fixtures/rapor.docx "smoke/ikinci ğ.docx"
+cp tests/fixtures/rapor.docx "smoke/ikinci ğ.docx"; cp tests/fixtures/yenilikler.docx smoke/
 
 shot() { import -window root "smoke/$1.png" || true; }
 fail() { echo "FAILED: $1"; shot failure; tail -n 20 smoke/app.log; exit 1; }
@@ -24,6 +24,7 @@ has_one_window() { [ "$(xdotool search --onlyvisible --name 'alwrite$' 2>/dev/nu
 has_window() { [ "$(xdotool search --onlyvisible --name 'alwrite$' 2>/dev/null | wc -l)" -ge 1 ]; }
 recent() { grep -q "$1" "$XDG_CONFIG_HOME/com.alorak.alwrite/recent.json" 2>/dev/null; }
 contains() { node scripts/docx-text.mjs "$1" 2>/dev/null | grep -q "$2"; }
+added() { node scripts/docx-text.mjs "$1" --added 2>/dev/null | grep -q "$2"; }
 has_draft() { ls "$XDG_DATA_HOME"/com.alorak.alwrite/drafts/*.docx >/dev/null 2>&1; }
 wait_for() {
   local what=$1; shift
@@ -102,3 +103,20 @@ alwrite smoke/first.odt >>smoke/app.log 2>&1 &
 wait_for "window" has_window
 sleep 6; wmctrl -a alwrite; sleep 1; xdotool key ctrl+q
 wait_for "quit ends the app" process_count_is 0
+
+# Charts, comments, tracked changes, line numbers and text effects, on the screen and on paper.
+alwrite smoke/yenilikler.docx >>smoke/app.log 2>&1 &
+wait_for "window" has_window
+sleep 8; wmctrl -a alwrite; sleep 1; shot features
+xdotool mousemove 1229 194 click 1; sleep 2; shot name  # "Enter name", at the right end of the notice
+xdotool type --delay 60 "Smoke"; xdotool key Return; sleep 2
+xdotool type --delay 60 "TRACKED "; sleep 1; xdotool key ctrl+s
+wait_for "what is typed is a tracked change" added smoke/yenilikler.docx "Smoke: TRACKED"
+shot tracked
+xdotool key ctrl+End; sleep 3; shot charts
+xdotool key ctrl+shift+p; sleep 4; xdotool key Return; sleep 4
+[ -s smoke/yenilikler.pdf ] || xdotool key alt+s
+wait_for "a PDF is written" test -s smoke/yenilikler.pdf
+[ "$(pdfinfo smoke/yenilikler.pdf | awk '/^Pages/ { print $2 }')" = 2 ] || fail "the PDF does not have 2 pages"
+for words in TRACKED Marmara Yans; do pdftotext smoke/yenilikler.pdf - | grep -q "$words" || fail "the PDF lacks $words"; done
+for page in 1 2; do pdftoppm -r 80 -f $page -l $page -singlefile -png smoke/yenilikler.pdf "smoke/paper-$page"; done

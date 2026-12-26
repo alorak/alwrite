@@ -90,10 +90,11 @@ function LossNotice({ doc }: { doc: Doc }) {
 function ProtectionNotice({ doc }: { doc: Doc }) {
   const whole = useEditorState(selectProtection);
   const { author } = useSettings();
+  const editor = useDocxEditor();
   const parts = doc.undo?.protection;
   if (doc.mode !== "edit" || doc.protectionSeen) return null;
   if (!parts && (!whole || whole.edit === "trackedChanges")) {
-    return doc.tracking && !author && <Notice onClose={() => update(doc.key, { protectionSeen: true })}><span>{t("trackedNotice")}</span><button type="button" className="secondary-button small" onClick={() => void askAuthor()}>{t("enterName")}</button></Notice>;
+    return doc.tracking && !author && <Notice onClose={() => update(doc.key, { protectionSeen: true })}><span>{t("trackedNotice")}</span><button type="button" className="secondary-button small" onClick={() => void askAuthor().then(() => editor?.focus())}>{t("enterName")}</button></Notice>;
   }
   const password = parts ? hasPassword(parts) : whole!.password;
   return (
