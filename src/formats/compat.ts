@@ -17,7 +17,7 @@ const STYLES = "word/styles.xml";
 const text = (part: Uint8Array) => new TextDecoder().decode(part);
 const bytes = (xml: string) => new TextEncoder().encode(xml);
 const parts = (files: Files) => Object.keys(files).filter((name) => /^word\/[^/]+\.xml$/.test(name));
-const pack = (files: Files) => zip(Object.entries(files).map(([name, part]) => [name, part, /\.(png|jpe?g|gif)$/i.test(name)]));
+export const pack = (files: Files) => zip(Object.entries(files).map(([name, part]) => [name, part, /\.(png|jpe?g|gif)$/i.test(name)]));
 
 function edit(files: Files, name: string, change: (xml: string) => string): boolean {
   const before = text(files[name]!);
@@ -101,8 +101,7 @@ function restoreLinks(files: Files, links: Undo["links"]) {
 const TRACKED = /<w:trackRevisions(?:\s+w:val="(?:1|true|on)")?\s*\/>|<w:documentProtection\s(?=[^>]*w:edit="trackedChanges")(?=[^>]*w:enforcement="(?:1|true|on)")/;
 
 /** `undo` is null when saving has nothing to put back; a file that is fine stays the same bytes. */
-export function prepareDocx(docx: Uint8Array): { docx: Uint8Array; undo: Undo | null; tracked: boolean } {
-  const files = unzip(docx);
+export function prepareDocx(docx: Uint8Array, files: Files = unzip(docx)): { docx: Uint8Array; undo: Undo | null; tracked: boolean } {
   let changed = false;
   for (const name of parts(files)) {
     // Word 2008 and 2011 for Mac write "mv:*" there, which stops the editor from opening the file.

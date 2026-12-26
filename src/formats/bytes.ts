@@ -26,7 +26,7 @@ export class Reader {
 }
 
 /** Far above real documents, far below what a zip bomb needs to hurt. */
-const MAX_UNPACKED = 1024 * 1024 * 1024;
+export const MAX_UNPACKED = 1024 * 1024 * 1024;
 
 export function unzip(bytes: Uint8Array): Record<string, Uint8Array> {
   let total = 0;

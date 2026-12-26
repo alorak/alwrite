@@ -3,7 +3,7 @@
 
 import { blankDocumentBytes, type DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import { ask, toast } from "./dialogs";
-import { docxToOdt, FormatError, openDocument, restoreDocx, unprotect, type Format, type Loss, type Undo } from "./formats";
+import { docxToOdt, encryptOdt, encryptOffice, FormatError, openDocument, rebuildDocx, restoreDocx, unprotect, type Format, type Loss, type Opened, type Secret, type Undo } from "./formats";
 import { t, type TextKey } from "./i18n";
 import * as platform from "./platform";
 import { getSettings } from "./settings";
@@ -22,7 +22,11 @@ export interface Doc {
   undo: Undo | null;
   /** The author wants changes marked, which the editor cannot do. */
   readonly tracked: boolean;
-  readonly losses: Loss[];
+  losses: Loss[];
+  /** The password that opened it. Files and drafts are written with it again. */
+  readonly secret: Secret | null;
+  /** The file was damaged; it is never overwritten with what was left of it. */
+  repaired: boolean;
   lossesSeen: boolean;
   protectionSeen: boolean;
   mode: "edit" | "view";
@@ -54,14 +58,14 @@ const LOSS_TEXTS: Record<Loss, TextKey> = {
 export const describeLosses = (losses: Loss[]) => losses.map((loss) => t(LOSS_TEXTS[loss])).join(", ");
 
 const ERRORS: Record<FormatError["code"], TextKey> = {
-  password: "errorPassword", damaged: "errorDamaged", rtf: "errorRtf", unknown: "errorUnknown", "too-large": "errorTooLarge",
+  password: "errorPassword", "wrong-password": "errorPassword", encryption: "errorEncryption", damaged: "errorDamaged", rtf: "errorRtf", unknown: "errorUnknown", "too-large": "errorTooLarge",
 };
 const reason = (error: unknown) => (error instanceof FormatError ? t(ERRORS[error.code]) : error instanceof Error ? error.message : String(error));
 
 function add(doc: Pick<Doc, "name" | "file" | "format" | "bytes"> & Partial<Doc>) {
   const { docs } = store.get();
   const entry: Doc = {
-    key: crypto.randomUUID(), undo: null, tracked: false, losses: [], lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
+    key: crypto.randomUUID(), undo: null, tracked: false, losses: [], secret: null, repaired: false, lossesSeen: false, protectionSeen: false, mode: getSettings().openMode, dirty: false, changes: 0, keepOdt: false, busy: false, ...doc,
   };
   // An untouched new document gives way to the first real one.
   const kept = docs.filter((other) => other.file !== null || other.dirty || other.changes > 0 || entry.file === null);
@@ -77,15 +81,33 @@ export function newDocument() {
 /** Lets the "opening" message appear before a conversion keeps the page busy. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, document.hidden ? 0 : 30));
 
+/** Asks for the password until it fits; null when the user gives up. */
+async function unlock(name: string, bytes: Uint8Array): Promise<Opened | null> {
+  let password: string | undefined;
+  for (;;) {
+    try { return openDocument(bytes, password); } catch (error) {
+      if (!(error instanceof FormatError) || (error.code !== "password" && error.code !== "wrong-password")) throw error;
+      const answer = await ask({ title: t("passwordTitle"), text: t(error.code === "password" ? "passwordText" : "passwordWrong", name), password: true, choices: [{ id: "open", label: t("openFile") }] });
+      if (answer === null) return null;
+      password = answer;
+      await painted();
+    }
+  }
+}
+
 async function open(name: string, file: number | null, read: () => Promise<Uint8Array>, extra: Partial<Doc> = {}) {
   store.set({ loading: name });
   try {
     await painted();
-    const { format, docx, losses, undo, tracked } = openDocument(await read());
-    add({ name, file, format, bytes: docx, losses, undo, tracked, ...extra });
+    const opened = await unlock(name, await read());
+    if (!opened) return false;
+    const { docx, ...rest } = opened;
+    add({ name, file, bytes: docx, ...rest, ...extra });
+    return true;
   } catch (error) {
     console.error(error);
     toast(t("openFailed", name, reason(error)));
+    return false;
   } finally {
     store.set({ loading: null });
   }
@@ -126,6 +148,22 @@ async function currentDocx(key: string): Promise<Uint8Array> {
   return undo ? restoreDocx(docx, undo) : docx;
 }
 
+/** With its password again, if it had one. */
+const sealDocx = (key: string, docx: Uint8Array) => { const secret = get(key)?.secret; return secret ? encryptOffice(docx, secret) : docx; };
+
+/** The editor refused the file: reads it the way other formats are read and starts from that. */
+export async function rebuild(key: string) {
+  const doc = get(key);
+  if (!doc || doc.repaired && doc.losses.length) return;
+  try {
+    await painted();
+    const { docx, losses } = rebuildDocx(doc.bytes);
+    update(key, { bytes: docx, undo: null, losses, repaired: true });
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 /** Opens the document again without its protection. Only for protection that has no password. */
 export async function stopProtection(key: string) {
   try {
@@ -159,17 +197,18 @@ export async function save(key: string, saveAs = false): Promise<boolean> {
     const { changes } = get(key)!;
     const docx = await currentDocx(key);
     const converted = format === "odt" ? docxToOdt(docx) : null;
-    const bytes = converted?.bytes ?? docx;
+    const { secret } = get(key)!;
+    const bytes = !converted ? sealDocx(key, docx) : secret ? encryptOdt(converted.bytes, secret) : converted.bytes;
     let { file, name } = doc;
     // A different format needs a new file: the one that was opened is never overwritten with it.
-    if (saveAs || file === null || format !== doc.format) {
+    if (saveAs || file === null || format !== doc.format || doc.repaired) {
       const target = await platform.saveFileAs(withExtension(name, format), bytes);
       if (!target) return false;
       ({ id: file, name } = target);
     } else {
       try {
         // Android cannot swap a finished file into place, so a copy has to survive a failed save.
-        if (platform.isAndroid && format === "docx") await platform.saveDraft(key, name, docx).catch(console.error);
+        if (platform.isAndroid && format === "docx") await platform.saveDraft(key, name, bytes).catch(console.error);
         await platform.saveFile(file, bytes);
       } catch (error) {
         const readOnly = error instanceof platform.ReadOnlyError;
@@ -190,7 +229,7 @@ export async function save(key: string, saveAs = false): Promise<boolean> {
       }
     }
     const dirty = get(key)!.changes !== changes;
-    update(key, { file, name, format, dirty, keepOdt: format === "odt" });
+    update(key, { file, name, format, dirty, repaired: false, keepOdt: format === "odt" });
     if (!dirty) await platform.removeDraft(key).catch(console.error);
     toast(converted?.losses.length ? t("odtLosses", describeLosses(converted.losses)) : t("saved", name));
     return true;
@@ -257,7 +296,7 @@ async function keepDraft(key: string) {
   clearTimeout(draftTimers.get(key));
   draftTimers.delete(key);
   try {
-    const bytes = get(key)?.dirty ? await currentDocx(key) : null;
+    const bytes = get(key)?.dirty ? sealDocx(key, await currentDocx(key)) : null;
     // It may have been saved or closed while the draft was being made.
     if (bytes && get(key)?.dirty) await platform.saveDraft(key, get(key)!.name, bytes);
   } catch (error) {
@@ -312,7 +351,8 @@ async function offerDrafts() {
   for (const draft of drafts) {
     if (answer === "open") {
       const bytes = await platform.readDraft(draft.key);
-      await open(withExtension(t("recoveredName", draft.name.replace(/\.\w+$/, "")) + (/\.\w+$/.exec(draft.name)?.[0] ?? ""), "docx"), null, async () => bytes, { dirty: true, changes: 1 });
+      const opened = await open(withExtension(t("recoveredName", draft.name.replace(/\.\w+$/, "")) + (/\.\w+$/.exec(draft.name)?.[0] ?? ""), "docx"), null, async () => bytes, { dirty: true, changes: 1 });
+      if (!opened) continue; // Without its password it stays a draft.
       const doc = activeDoc();
       if (doc) await platform.saveDraft(doc.key, doc.name, bytes);
     }

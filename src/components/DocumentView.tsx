@@ -9,7 +9,7 @@ import { useUi } from "../actions";
 import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
-import { changed, describeLosses, documentOf, editorDocx, setEditor, stopProtection, update, type Doc } from "../documents";
+import { changed, describeLosses, documentOf, editorDocx, rebuild, setEditor, stopProtection, update, type Doc } from "../documents";
 import { hasPassword } from "../formats";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
@@ -59,6 +59,8 @@ function Notice({ children, onClose }: { children: ReactNode; onClose: () => voi
 
 function LossNotice({ doc }: { doc: Doc }) {
   const texts = [
+    ...(doc.repaired ? [t("repairedNotice")] : []),
+    ...(doc.secret ? [t("secretNotice")] : []),
     ...(doc.format === "doc" ? [t("docNotice")] : []),
     ...(doc.losses.length ? [`${t("lossTitle")}. ${t("lossIntro", describeLosses(doc.losses))}`] : []),
   ];
@@ -87,6 +89,8 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const { search, assistant } = useUi();
   const { outline } = useSettings();
   const failure = useEditorState(selectFailure);
+  const broken = Boolean(failure);
+  useEffect(() => { if (broken) void rebuild(doc.key); }, [broken, doc.key]);
   const [pageSetup, setPageSetup] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => hidePageBreaks(canvas.current!), []);

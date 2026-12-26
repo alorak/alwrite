@@ -26,6 +26,8 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 
 - `compat.ts`: motorun takıldığı DOCX dosyalarını açarken düzeltir, kaydederken geri alır: Türkçe Word'ün stil kimlikleri (`Balk1` → `Heading1`), dosyada olmayan parçalara bağlantılar, boş üst/alt bilgi, Mac için Word'ün `mv:*` ipuçları.
 - `protection.ts`: Word'de belge korunup bazı bölümleri herkese açık bırakılabilir. Motor bunu bilmez; belge açıkken korunan yerler kilitli içerik denetimine sarılır, kaydederken özgün koruma geri konur. Parola hiçbir zaman aşılmaz.
+- `crypto.ts`: parolalı belgeler. DOCX [MS-OFFCRYPTO], DOC (RC4) ve ODT (AES) okunur; DOCX ve ODT aynı parolayla AES-256 ile geri yazılır. Taslaklar da şifrelidir. Parola yalnızca belge açıkken bellekte durur. Bilinmeyenler: ODT'de Blowfish, DOC'ta XOR.
+- `recover.ts`: kesik ZIP, eksik parça, bozuk XML, DTD ve 90 düzeyden derin iç içelik. Kurtarılan belge özgün dosyanın üzerine yazılmaz. Motor yine de açamazsa belge kendi okuyucumuzla baştan yazılır (`rebuildDocx`).
 - `scripts/patch-editor.mjs`: `npm install` sonrasında motorda Word'den ayrılan yerleri düzeltir. Motorun sürümü değişip kod uymazsa kurulum durur.
 - `doc-read.ts`: Word 97–2003 ikili biçimi [MS-DOC]. Kutusu `ole.ts`, çizimleri `escher.ts`. Uzun satır özellikleri ayrı `Data` akışındadır.
 - `doc-old.ts`: Word 6/95 dosyalarından yalnızca metin.

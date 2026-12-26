@@ -45,7 +45,9 @@ Paketi [Releases](https://github.com/alorak/alwrite/releases) sayfasından indir
 | **ODT** | Evet | DOCX (önerilir) ya da ODT; alwrite ilk seferde sorar |
 | **DOC** (Word 97–2003) | Evet | Yeni bir DOCX olarak; eski dosya hiç değişmez |
 
-DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler ve sayfa düzeni taşınır. Çizim şekilleri, yorumlar ve değişiklik izleme geçmişi taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. Word 6/95 dosyaları düz metin olarak açılır. Parolalı dosyalar açılmaz.
+DOC ve ODT dosyaları açılırken dönüştürülür. Metin, stiller, listeler, tablolar, resimler, notlar, üst ve alt bilgiler ve sayfa düzeni taşınır. Çizim şekilleri, yorumlar ve değişiklik izleme geçmişi taşınmaz, denklemler metne dönüşür; belgede varsa alwrite bunu söyler. Word 6/95 dosyaları düz metin olarak açılır.
+
+Parolayla kilitli belgeler parolasıyla açılır ve aynı parolayla kaydedilir. Bozuk dosyaların kurtarılabilen kısmı açılır; kaydedince yeni bir dosya oluşur.
 
 ## Yapay zekâ asistanı
 

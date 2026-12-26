@@ -20,6 +20,21 @@ const PATCHES = [{
     ['zd(a,"",i,d,r)', 'zd(a,"",i,d,r,o)'],
     ["zd(u,s.text,d,m)", "zd(u,s.text,d,m,void 0,o)"],
   ],
+}, {
+  // Word lets people type in a generated table of contents; the engine kept all of it locked.
+  // `En` lists the locked places and is empty now. What draws the frame with the update button,
+  // follows clicks or updates the table asks `alwriteContents`, which is the old function.
+  name: "typing in the table of contents",
+  marker: "alwriteContents",
+  edits: [
+    ["function En(e){let t=Fd(e),n=qK.get(t);if(n)return n;", "function En(e){return []}function alwriteContentsAt(e,t){return alwriteContents(e).find(n=>n.paragraphId===t.paragraphId&&FT(n,t.offset))?.toc}function alwriteContents(e){let t=Fd(e),n=qK.get(t);if(n)return n;"],
+    ["for(let o of En(e)){let a=r.get(o.toc.id);", "for(let o of alwriteContents(e)){let a=r.get(o.toc.id);"],
+    ["function s3(e,t){\nif(Bo(e,{anchor:t,head:t}))return Ho(e,t);if(!AT(e).has(t.paragraphId))return", "function s3(e,t){let n=alwriteContentsAt(e,t);if(n)return n;if(!alwriteContents(e).some(r=>r.paragraphId===t.paragraphId))return"],
+    ['let o=n?.closest("[data-start]");return En(e).find(', 'let o=n?.closest("[data-start]");return alwriteContents(e).find('],
+    ["function dY(e,t){let n=En(e).find(", "function dY(e,t){let n=alwriteContents(e).find("],
+    ["!cA(e,o)&&Bo(e,Me(o))", "!cA(e,o)&&alwriteContentsAt(e,o)"],
+    ["function gh(e,t){for(let n of [t.head,t.anchor])if(Bo(e,Me(n))){let r=Ho(e,n);if(r)return r}}", "function gh(e,t){for(let n of [t.head,t.anchor]){let r=alwriteContentsAt(e,n);if(r)return r}}"],
+  ],
 }];
 
 const count = (text, part) => text.split(part).length - 1;
