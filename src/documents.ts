@@ -140,10 +140,15 @@ export async function save(key: string, saveAs = false): Promise<boolean> {
       ({ id: file, name } = target);
     } else {
       try {
+        // Android cannot swap a finished file into place, so a copy has to survive a failed save.
+        if (platform.isAndroid && format === "docx") await platform.saveDraft(key, name, docx).catch(console.error);
         await platform.saveFile(file, bytes);
       } catch (error) {
-        if (!(error instanceof platform.ChangedError)) throw error;
-        const answer = await ask({
+        const readOnly = error instanceof platform.ReadOnlyError;
+        if (!readOnly && !(error instanceof platform.ChangedError)) throw error;
+        const answer = await ask(readOnly ? {
+          title: t("readOnlyTitle"), text: t("readOnlyText", name), choices: [{ id: "saveAs", label: t("saveAs"), kind: "primary" }],
+        } : {
           title: t("changedTitle"), text: t("changedText", name),
           choices: [{ id: "overwrite", label: t("overwrite"), kind: "danger" }, { id: "saveAs", label: t("saveAs") }],
         });
@@ -220,21 +225,33 @@ export async function closeApp() {
 const DRAFT_DELAY = 20_000;
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+async function keepDraft(key: string) {
+  clearTimeout(draftTimers.get(key));
+  draftTimers.delete(key);
+  try {
+    const bytes = get(key)?.dirty ? await currentDocx(key) : null;
+    // It may have been saved or closed while the draft was being made.
+    if (bytes && get(key)?.dirty) await platform.saveDraft(key, get(key)!.name, bytes);
+  } catch (error) {
+    console.error("Keeping a draft failed:", error);
+  }
+}
+
+/** Android may end an app at any time once it is off the screen, without a word. */
+if (platform.isAndroid && platform.native) {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    for (const key of [...draftTimers.keys()]) void keepDraft(key);
+    void platform.keepSession(store.get().docs.flatMap((doc) => doc.file ?? [])).catch(console.error);
+  });
+}
+
 export function changed(key: string) {
   const doc = get(key);
   if (!doc) return;
   update(key, { dirty: true, changes: doc.changes + 1 });
-  if (!platform.desktop || draftTimers.has(key)) return;
-  draftTimers.set(key, setTimeout(async () => {
-    draftTimers.delete(key);
-    try {
-      const bytes = get(key)?.dirty ? await currentDocx(key) : null;
-      // It may have been saved or closed while the draft was being made.
-      if (bytes && get(key)?.dirty) await platform.saveDraft(key, get(key)!.name, bytes);
-    } catch (error) {
-      console.error("Keeping a draft failed:", error);
-    }
-  }, DRAFT_DELAY));
+  if (!platform.native || draftTimers.has(key)) return;
+  draftTimers.set(key, setTimeout(() => void keepDraft(key), DRAFT_DELAY));
 }
 
 /** After a crash: offers what was not saved. */

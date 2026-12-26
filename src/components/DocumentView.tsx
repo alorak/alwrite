@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { packagedFonts } from "@docx-editor.dev/fonts";
-import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts } from "@docx-editor.dev/react";
+import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import en from "@docx-editor.dev/i18n/en";
 import tr from "@docx-editor.dev/i18n/tr";
 import { Info, X } from "lucide-react";
 import { useUi } from "../actions";
+import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
 import { changed, currentDocx, describeLosses, documentOf, setEditor, update, type Doc } from "../documents";
@@ -66,6 +67,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const [pageSetup, setPageSetup] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => hidePageBreaks(canvas.current!), []);
+  usePinchZoom(canvas, useZoom());
   /** `pdf` is the name of the file to write; without one it goes to the printer. */
   const [printing, setPrinting] = useState<{ bytes: Uint8Array; pdf: string | null } | null>(null);
 

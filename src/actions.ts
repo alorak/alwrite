@@ -3,6 +3,7 @@
 
 import { closeApp, closeDocument, activeDoc, newDocument, openWaitingFiles, save } from "./documents";
 import * as platform from "./platform";
+import { changeSettings, getSettings, isCompact } from "./settings";
 import { createStore } from "./store";
 
 export type Panel = "settings" | "about" | null;
@@ -33,12 +34,29 @@ export function run(action: string) {
     case "new": newDocument(); break;
     case "save": if (doc) void save(doc.key); break;
     case "save-as": if (doc) void save(doc.key, true); break;
-    case "close": if (doc) void closeDocument(doc.key); else void closeApp(); break;
+    case "close": if (doc) void closeDocument(doc.key); else if (platform.isAndroid) void platform.leave(); else void closeApp(); break;
     case "close-app": void closeApp(); break;
     case "search": if (doc) store.set({ search: true }); break;
     case "assistant": if (doc) store.set({ assistant: !store.get().assistant }); break;
     case "settings": case "about": store.set({ panel: action }); break;
   }
+}
+
+/** The back button of Android closes what lies on top; with nothing left it leaves the app. */
+export function goBack() {
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+  if (dialog) { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); return; }
+  // The lists and dialogs of the editor all close with Escape.
+  if ([...document.querySelectorAll("[role=menu], [role=listbox], [role=dialog]")].some((element) => element.checkVisibility({ visibilityProperty: true }))) {
+    const target = document.activeElement ?? document.body;
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+    return;
+  }
+  const { search, assistant } = store.get();
+  if (search) store.set({ search: false });
+  else if (assistant) store.set({ assistant: false });
+  else if (isCompact() && getSettings().outline && activeDoc()) changeSettings({ outline: false });
+  else void platform.leave();
 }
 
 let last = { action: "", time: 0, source: "" };
@@ -60,7 +78,7 @@ export function onKeyDown(event: KeyboardEvent) {
   const action = KEYS[(event.shiftKey ? "shift+" : "") + event.key.toLowerCase()];
   if (!action) return;
   // A browser keeps its own shortcuts for tabs and windows.
-  if (!platform.desktop && (action === "new" || action === "close")) return;
+  if (!platform.native && (action === "new" || action === "close")) return;
   event.preventDefault();
   event.stopPropagation();
   if (!event.repeat || action.startsWith("zoom")) runOnce(action, "key");

@@ -14,15 +14,22 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = [] }
-tauri-plugin-dialog = "2"
-tauri-plugin-window-state = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2"
 percent-encoding = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "system-proxy"] }
 futures-util = { version = "0.3", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-dialog = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
+
+# The certificates to trust. Reading those of the device would need more Java around it.
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = "1"
+base64 = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The surfaces of the page, from the top of src/styles.css. -->
+<resources>
+    <color name="surface_light">#FFFFFF</color>
+    <color name="surface_dark">#1A202C</color>
+    <color name="surface">@color/surface_light</color>
+</resources>
