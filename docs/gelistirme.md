@@ -46,6 +46,7 @@ npm run tauri -- android build --target aarch64 armv7 x86_64 --aab --apk
 Çıktılar `src-tauri/gen/android/app/build/outputs` altındadır. `src-tauri/gen/android/keystore.properties` varsa (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) yükleme anahtarıyla, yoksa hata ayıklama anahtarıyla imzalanır. `tauri android init` yeniden çalıştırılmamalıdır; elle yapılan değişiklikleri siler.
 
 - `scripts/check-android.sh <klasör>` paketlerin Play kurallarına uyduğunu denetler.
+- `scripts/sign-android.sh [aab]` paketi Google Play için bu bilgisayarda imzalar; anahtar başka yere gitmez.
 - `scripts/smoke-android.sh <apk>` çalışan emülatörde uygulamayı bir kullanıcı gibi dener. Kurulu alwrite'ı ve ayarlarını siler.
 
 `.github/workflows/android.yml` ikisini de her pull request'te çalıştırır. Bilgisayar paketlerinden ayrıdır, onların sürümünü durdurmaz.
