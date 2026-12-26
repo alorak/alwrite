@@ -191,15 +191,13 @@ pub fn save_file(
     let force = header(&request, "force").as_deref() == Some("1");
     let bytes = body(&request)?;
     let document = known(&state, id)?;
-    if !document.writable {
-        return Ok("read-only");
-    }
-    if !force {
-        let now: Option<Document> =
-            native::call(&app, "describe", json!({ "uri": document.uri })).ok();
-        if now.is_some_and(|now| now.changed_since(&document)) {
-            return Ok("changed");
-        }
+    // Without an answer the right to it is gone, or the file is; a new place helps in both cases.
+    let now: Document = match native::call(&app, "describe", json!({ "uri": document.uri })) {
+        Ok(now) if document.writable => now,
+        _ => return Ok("read-only"),
+    };
+    if !force && now.changed_since(&document) {
+        return Ok("changed");
     }
     let now = send(&app, &document.uri, &bytes)?;
     note(&state, id, &now);

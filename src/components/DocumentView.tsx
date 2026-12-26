@@ -12,7 +12,7 @@ import { toast } from "../dialogs";
 import { changed, currentDocx, describeLosses, documentOf, setEditor, update, type Doc } from "../documents";
 import { t, useLanguage } from "../i18n";
 import { hidePageBreaks } from "../page-breaks";
-import { choosePdf, printPage, writePdf } from "../platform";
+import { choosePdf, isAndroid, printPage, writePdf } from "../platform";
 import { useDark, useSettings } from "../settings";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
@@ -134,7 +134,8 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   // Hidden documents keep their size, so nothing is laid out again when they return.
   useEffect(() => { if (active) window.dispatchEvent(new Event("resize")); }, [active]);
   // Typing goes to the document on the screen, never to one behind it.
-  useEffect(() => { if (active && !document.querySelector("dialog[open]")) editor?.focus(); }, [active, editor]);
+  // On Android that would bring up the keyboard over a page nobody has read yet.
+  useEffect(() => { if (active && !isAndroid && !document.querySelector("dialog[open]")) editor?.focus(); }, [active, editor]);
   return (
     <div className={className} inert={!active}>
       <LocaleProvider i18n={CATALOGS[language]}>
