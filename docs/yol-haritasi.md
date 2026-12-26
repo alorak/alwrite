@@ -9,12 +9,12 @@ Amaç Word'ün tamamı değil: başka bir ofis programı olmadan her belgeyi **d
 | Alan | Var | Eksik |
 | --- | --- | --- |
 | Dosya | DOCX, DOC, ODT; parolalı, korumalı ve bozuk belgeler; PDF; son belgeler; kurtarma | Parola koymak ve kaldırmak, şablonlar, RTF, düz metin |
-| Yazı | Yazı tipi, boyut, renk, bağlantı, biçim boyacısı | Yazım denetimi, simge ekleme, gizli yazı ve yazı efektleri |
+| Yazı | Yazı tipi, boyut, renk, bağlantı, biçim boyacısı, yazı efektleri | Yazım denetimi, simge ekleme, gizli yazı |
 | Paragraf | Stiller, listeler, girinti, aralık | Stil oluşturup değiştirmek, heceleme |
-| Sayfa | Boyut, kenar boşluğu, bölüm sonu, üst ve alt bilgi, filigran | Sütun sayısını ve sayfa kenarlığını değiştirmek (ikisi de görünür), satır numaraları |
-| Nesne | Tablo, resim, metin kutusu, denklem ve grafik gösterimi | Grafik verisini değiştirme, denklem ekleme, SmartArt ve şekil düzenleme |
+| Sayfa | Boyut, kenar boşluğu, bölüm sonu, üst ve alt bilgi, filigran, satır numaraları | Sütun sayısını ve sayfa kenarlığını değiştirmek (ikisi de görünür) |
+| Nesne | Tablo, resim, metin kutusu, denklem gösterimi, grafikler ve verileri | Yeni grafik ve denklem ekleme, SmartArt ve şekil düzenleme |
 | Başvuru | İçindekiler, dipnot, son not, yer imi | Resim ve tablo yazısı, çapraz başvuru, kaynakça, dizin |
-| İnceleme | Yorumları ve izlenen değişiklikleri görme, yapay zekâ önerileri | Yorum yazma, değişiklik izleme, kabul ve ret, belge karşılaştırma, sözcük sayısı |
+| İnceleme | Yorumlar, değişiklik izleme, kabul ve ret, yapay zekâ önerileri | Belge karşılaştırma, sözcük sayısı |
 | Posta | – | Adres mektup birleştirme, zarf ve etiket |
 | Ortak çalışma | – | Aynı anda düzenleme, sürüm geçmişi |
 
@@ -30,15 +30,15 @@ Motorun açık lisanslı (Apache-2.0) kısmında yazım denetimi, heceleme, ince
 
 Büyüklük: K küçük, O orta, B büyük.
 
-### 1. Belgede ne varsa görünsün
+### 1. Belgede ne varsa görünsün (bitti)
 
 | İş | Büyüklük | Not |
 | --- | --- | --- |
-| ✓ Grafikleri çizmek | O | Dosyadaki kayıtlı değerlerden, salt okunur. Yüzey grafikleri ve yedek resmi olmayan yeni türler (ağaç haritası, şelale) kaldı |
+| ✓ Grafikleri çizmek | O | Yüzey grafikleri ve yeni türler (ağaç haritası, şelale) dahil; verileri değiştirilebilir. Harita türü çizilmez |
 | ✓ Yorumları yan bölmede göstermek | O | Yazar, tarih, yanıtlar; tıklayınca yerine gider |
 | ✓ Silinen metni göstermek | O | İzlenen değişiklikler görünür ya da son hâli görünür |
-| DOC ve ODT'deki yorum ve değişiklikler | O | Dönüştürürken şimdilik atılıyor |
-| Satır numaraları ve yazı efektleri | K | Hukuk ve tez belgelerinde geçer |
+| ✓ DOC ve ODT'deki yorum ve değişiklikler | O | Dönüştürürken taşınır |
+| ✓ Satır numaraları ve yazı efektleri | K | Hukuk ve tez belgelerinde geçer |
 
 ### 2. Günlük yazım
 
@@ -66,9 +66,9 @@ Büyüklük: K küçük, O orta, B büyük.
 
 | İş | Büyüklük | Not |
 | --- | --- | --- |
-| Yorum yazmak, yanıtlamak, çözmek | O | 1. aşamadaki bölmenin devamı |
-| Değişiklikleri kabul ve reddetmek | O | |
-| Yazarken değişiklikleri izlemek | B | En zor iş; her düzenleme komutunu etkiler |
+| ✓ Yorum yazmak, yanıtlamak, çözmek | O | |
+| ✓ Değişiklikleri kabul ve reddetmek | O | |
+| ✓ Yazarken değişiklikleri izlemek | B | |
 | İki belgeyi karşılaştırmak | B | |
 
 ### 5. İstek gelirse

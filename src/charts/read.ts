@@ -20,10 +20,21 @@ export interface Data { count: number; values: (string | number | undefined)[]; 
 export interface Series {
   index: number; order: number; name: string; look: Look; marker: Marker | null; points: Map<number, { look: Look; explosion: number; marker: Marker | null }>;
   categories: Data | null; values: Data; sizes: Data | null; labels: Labels | null; smooth: boolean; explosion: number; trend: Line | null;
+  /** Bars that do not start at the axis. */
+  spans?: ({ from: number; to: number } | undefined)[];
+  boxes?: (Spread | undefined)[]; meanLine?: boolean;
 }
+/** Half of the values lie in the box, from `low` to `high`; the whiskers reach the last ones that are not far off. */
+export interface Spread { low: number; median: number; high: number; from: number; to: number; mean: number | null; dots: number[] }
+/** A part of a whole, with its own parts. `point` is the first of its values, `tint` its place in the file. */
+export interface Branch { name: string; size: number; point: number; tint: number; parts: Branch[] }
+export interface Surface { depth: Axis | null; tilt: number; turn: number; wireframe: boolean; bands: Map<number, Look> }
 export interface Plot {
-  kind: "bar" | "line" | "area" | "pie" | "doughnut" | "scatter" | "bubble" | "radar"; horizontal: boolean; grouping: string; gap: number; overlap: number; varied: boolean;
+  kind: "bar" | "line" | "area" | "pie" | "doughnut" | "scatter" | "bubble" | "radar" | "surface" | "treemap" | "sunburst"; horizontal: boolean; grouping: string; gap: number; overlap: number; varied: boolean;
   series: Series[]; axes: string[]; angle: number; hole: number; bubbleScale: number; filled: boolean; markers: boolean; highLow: Line | null; upDown: { up: Look; down: Look; gap: number } | null;
+  surface?: Surface; tree?: { parts: Branch[]; names: "overlapping" | "banner" | "none" };
+  /** What joins the end of one bar with the start of the next. */
+  links?: Line;
 }
 export interface Axis {
   id: string; crossId: string; kind: "category" | "date" | "value"; hidden: boolean; position: string; min: number | null; max: number | null; log: number | null; reversed: boolean;
@@ -45,12 +56,12 @@ export function attribute(element: Element | null | undefined, name: string): st
   for (const one of (element?.attributes ?? []) as readonly { localName?: string; value?: unknown }[]) if (one.localName === name) return String(one.value);
   return null;
 }
-const textOf = (element: Element | null): string => element ? (element.children as readonly ColorNode[]).map((node) => isElement(node) ? textOf(node) : (node as { value: string }).value).join("") : "";
+export const textOf = (element: Element | null): string => element ? (element.children as readonly ColorNode[]).map((node) => isElement(node) ? textOf(node) : (node as { value: string }).value).join("") : "";
 const value = (element: Element | null | undefined, name: string) => attribute(child(element, name), "val");
-const number = (text: string | null | undefined): number | null => text === null || text === undefined || text.trim() === "" || !Number.isFinite(Number(text)) ? null : Number(text);
+export const number = (text: string | null | undefined): number | null => text === null || text === undefined || text.trim() === "" || !Number.isFinite(Number(text)) ? null : Number(text);
 const numeric = (element: Element | null | undefined, name: string) => number(value(element, name)?.replace("%", ""));
 /** A switch: missing means `missing`, without a value it is on. */
-const flag = (element: Element | null | undefined, name: string, missing = false) => {
+export const flag = (element: Element | null | undefined, name: string, missing = false) => {
   const found = child(element, name);
   return found ? !/^(0|false|off)$/.test(attribute(found, "val") ?? "1") : missing;
 };
@@ -60,13 +71,13 @@ const DASHES: Record<string, number[]> = { dot: [1, 3], sysDot: [1, 1], dash: [4
 const AXES: Record<string, Axis["kind"]> = { catAx: "category", dateAx: "date", valAx: "value" };
 const PLOTS: Record<string, Plot["kind"]> = {
   barChart: "bar", bar3DChart: "bar", lineChart: "line", line3DChart: "line", stockChart: "line", areaChart: "area", area3DChart: "area",
-  pieChart: "pie", pie3DChart: "pie", ofPieChart: "pie", doughnutChart: "doughnut", scatterChart: "scatter", bubbleChart: "bubble", radarChart: "radar",
+  pieChart: "pie", pie3DChart: "pie", ofPieChart: "pie", doughnutChart: "doughnut", scatterChart: "scatter", bubbleChart: "bubble", radarChart: "radar", surfaceChart: "surface", surface3DChart: "surface",
 };
-const MOST_POINTS = 4000;
+export const MOST_POINTS = 4000;
 const MOST_SERIES = 255;
 
-/** Null when it is a kind of chart that is not drawn here. */
-export function readChart(space: Element, scheme: Scheme, font: string | null): Chart | null {
+/** How colours, lines and text are read. The older and the newer charts share it. */
+export function readLooks(scheme: Scheme) {
   const color = (holder: Element | null): Fill | null => {
     const node = children(holder).find((one) => COLORS.includes(one.localName));
     const found = node ? resolveColorNode(node, scheme) as { hex: string; alpha?: number } | null : null;
@@ -115,9 +126,15 @@ export function readChart(space: Element, scheme: Scheme, font: string | null): 
     const edge = (name: string) => value(manual, `${name}Mode`) === "edge";
     return { ...(edge("x") && part("x")), ...(edge("y") && part("y")), ...part("w"), ...part("h"), inner: value(manual, "layoutTarget") === "inner" };
   };
+  return { color, fill, line, look, style, styled, layout };
+}
+export const richText = (rich: Element | null) => children(rich, "p").map((p) => children(p).filter((run) => /^(r|fld|br)$/.test(run.localName)).map((run) => run.localName === "br" ? "\n" : textOf(child(run, "t"))).join("")).join("\n");
+
+/** Null when it is a kind of chart that is not drawn here. */
+export function readChart(space: Element, scheme: Scheme, font: string | null): Chart | null {
+  const { line, look, style, styled, layout } = readLooks(scheme);
   const base = styled(child(space, "txPr"), { size: 10, bold: false, italic: false, color: "000000", font, turn: null });
 
-  const richText = (rich: Element | null) => children(rich, "p").map((p) => children(p).filter((run) => /^(r|fld|br)$/.test(run.localName)).map((run) => run.localName === "br" ? "\n" : textOf(child(run, "t"))).join("")).join("\n");
   const cached = (holder: Element | null): Data | null => {
     if (!holder) return null;
     const reference = child(holder, "strRef") ?? child(holder, "numRef") ?? child(holder, "multiLvlStrRef");
@@ -168,6 +185,7 @@ export function readChart(space: Element, scheme: Scheme, font: string | null): 
   const plotArea = child(chart, "plotArea");
   if (!plotArea) return null;
   const plots: Plot[] = [];
+  const surfaces: { node: Element; plot: Plot }[] = [];
   let known = 0;
   for (const node of children(plotArea)) {
     if (!node.localName.endsWith("Chart")) continue;
@@ -195,22 +213,33 @@ export function readChart(space: Element, scheme: Scheme, font: string | null): 
       highLow: child(node, "hiLowLines") ? line(child(node, "hiLowLines", "spPr"), { color: "404040", alpha: 1, width: 0.75 }) ?? null : null,
       upDown: bars && { up: look(child(bars, "upBars")), down: look(child(bars, "downBars")), gap: numeric(bars, "gapWidth") ?? 150 },
     });
+    if (kind === "surface") surfaces.push({ node, plot: plots.at(-1)! });
   }
   if (!plots.some((plot) => plot.series.some((series) => series.values.count))) return null;
 
   const thin: Line = { color: "868686", alpha: 1, width: 0.75 };
-  const axes = children(plotArea).filter((node) => AXES[node.localName]).map((node): Axis => {
+  const readAxis = (node: Element): Axis => {
     const format = child(node, "numFmt");
     const grid = (name: string) => child(node, name) ? line(child(node, name, "spPr"), { ...thin, color: name === "minorGridlines" ? "E0E0E0" : "C8C8C8" }) ?? null : null;
     return {
-      id: value(node, "axId") ?? "", crossId: value(node, "crossAx") ?? "", kind: AXES[node.localName]!, hidden: flag(node, "delete"), position: value(node, "axPos") ?? "b",
+      id: value(node, "axId") ?? "", crossId: value(node, "crossAx") ?? "", kind: AXES[node.localName] ?? "category", hidden: flag(node, "delete"), position: value(node, "axPos") ?? "b",
       min: numeric(child(node, "scaling"), "min"), max: numeric(child(node, "scaling"), "max"), log: numeric(child(node, "scaling"), "logBase"), reversed: value(child(node, "scaling"), "orientation") === "maxMin",
       step: numeric(node, "majorUnit"), grid: grid("majorGridlines"), minorGrid: grid("minorGridlines"), title: label(child(node, "title"), 1, ""),
       format: attribute(format, "sourceLinked") === "1" ? null : attribute(format, "formatCode"), labels: value(node, "tickLblPos") ?? "nextTo", style: styled(child(node, "txPr"), base),
       line: line(child(node, "spPr"), thin) ?? null, ticks: value(node, "majorTickMark") ?? "out", crosses: value(node, "crosses") ?? "autoZero", crossesAt: numeric(node, "crossesAt"),
       between: value(node, "crossBetween") !== "midCat", skip: numeric(node, "tickLblSkip"),
     };
-  });
+  };
+  const axes = children(plotArea).filter((node) => AXES[node.localName]).map(readAxis);
+  const view = child(chart, "view3D");
+  for (const { node, plot } of surfaces) {
+    const depth = child(plotArea, "serAx");
+    const flat = node.localName === "surfaceChart";
+    plot.surface = {
+      depth: depth && readAxis(depth), tilt: numeric(view, "rotX") ?? (flat ? 90 : 15), turn: numeric(view, "rotY") ?? (flat ? 0 : 20), wireframe: flag(node, "wireframe"),
+      bands: new Map(children(child(node, "bandFmts"), "bandFmt").map((band) => [numeric(band, "idx") ?? 0, look(band)])),
+    };
+  }
 
   const only = plots.length === 1 && plots[0]!.series.length === 1 ? plots[0]!.series[0]!.name : "";
   const legend = child(chart, "legend");

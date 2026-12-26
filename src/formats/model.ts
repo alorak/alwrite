@@ -15,6 +15,10 @@ export interface CharProps {
   caps?: boolean;
   smallCaps?: boolean;
   hidden?: boolean;
+  outline?: boolean;
+  shadow?: boolean;
+  emboss?: boolean;
+  imprint?: boolean;
 }
 
 export interface Border {
@@ -58,6 +62,10 @@ export interface ParaProps {
   /** `list: 0` switches off a list that the style turned on. */
   list?: number;
   level?: number;
+  /** Its lines have no numbers and are not counted. */
+  unnumbered?: boolean;
+  /** ODT only: the lines are counted from this number on. */
+  countFrom?: number;
 }
 
 export interface Style {
@@ -104,7 +112,25 @@ export interface ImageData {
   extension: string;
 }
 
-export type Inline =
+/** Who changed something, and when: local time without a zone, as "2026-01-31T09:30:00". */
+export interface Revision { author: string; date?: string }
+
+/** Tracked changes. What was added and then deleted again has both. */
+export interface Tracked { inserted?: Revision; deleted?: Revision }
+
+export interface Comment {
+  id: number;
+  author: string;
+  initials?: string;
+  date?: string;
+  /** The comment that this one replies to. */
+  parent?: number;
+  resolved?: boolean;
+  blocks: Block[];
+}
+
+/** A link and the marks of a comment are never tracked themselves; the text inside is. */
+export type Inline = Tracked & (
   | { type: "text"; text: string; props: CharProps; style?: string }
   | { type: "tab"; props?: CharProps }
   | { type: "break"; kind: "line" | "page" | "column" }
@@ -112,9 +138,11 @@ export type Inline =
   | { type: "textbox"; width: number; height: number; blocks: Block[]; border?: string; background?: string; float?: Float }
   | { type: "link"; href: string; children: Inline[] }
   | { type: "field"; kind: "PAGE" | "NUMPAGES"; text: string; props: CharProps }
-  | { type: "note"; kind: "footnote" | "endnote"; blocks: Block[] };
+  | { type: "note"; kind: "footnote" | "endnote"; blocks: Block[] }
+  | { type: "comment"; id: number; at: "start" | "end" });
 
-export interface Paragraph {
+/** `inserted` and `deleted` are about the end of the paragraph: without it, its text belongs to the next one. */
+export interface Paragraph extends Tracked {
   type: "paragraph";
   style?: string;
   props: ParaProps;
@@ -133,7 +161,7 @@ export interface Cell {
   blocks: Block[];
 }
 
-export interface Row {
+export interface Row extends Tracked {
   header?: boolean;
   height?: number;
   cells: Cell[];
@@ -156,6 +184,9 @@ export interface HeaderFooter {
   even?: Block[];
 }
 
+/** Numbers beside the lines: at every so many, counted from `first`. Without a `distance` it is up to the program. */
+export interface LineNumbers { every: number; first: number; distance?: number; restart: "newPage" | "newSection" | "continuous" }
+
 export interface Section {
   start: "nextPage" | "continuous" | "evenPage" | "oddPage";
   width: number;
@@ -168,6 +199,7 @@ export interface Section {
   footerDistance: number;
   columns: number;
   columnGap: number;
+  lineNumbers?: LineNumbers;
   header: HeaderFooter;
   footer: HeaderFooter;
   blocks: Block[];
@@ -186,6 +218,9 @@ export interface DocModel {
   /** What kind of font a name stands for, to pick a similar one when it is not installed. */
   fontFamilies?: Record<string, "roman" | "swiss" | "modern" | "script" | "decorative">;
   sections: Section[];
+  comments?: Comment[];
+  /** Whether further changes are to be tracked. */
+  tracking?: boolean;
   losses: Set<Loss>;
 }
 
@@ -194,10 +229,28 @@ export const A4: Omit<Section, "header" | "footer" | "blocks"> = {
   headerDistance: 708, footerDistance: 708, columns: 1, columnGap: 708,
 };
 
+/** Between the text and the numbers beside its lines, where the file does not say it. */
+export const AUTO_DISTANCE = 360;
+
 export const emptySection = (): Section => ({ ...A4, header: {}, footer: {}, blocks: [] });
 
 export const paragraph = (text = "", props: ParaProps = {}): Paragraph =>
   ({ type: "paragraph", props, children: text ? [{ type: "text", text, props: {} }] : [] });
+
+export const sameRevision = (a: Revision | undefined, b: Revision | undefined) =>
+  a === b || (!!a && !!b && a.author === b.author && a.date === b.date);
+
+/** A date from a file as local time. Word writes local time and calls it UTC; everyone else means it. */
+export function localTime(value: string | undefined, zoneCounts = true): string | undefined {
+  const match = /^(\d{4}-(?!00)\d\d-(?!00)\d\dT\d\d:\d\d)(:\d\d)?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/.exec(value ?? "");
+  if (!match) return undefined;
+  if (match[3] && zoneCounts) {
+    const date = new Date(value!);
+    if (Number.isNaN(date.getTime())) return undefined;
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  }
+  return match[1]! + (match[2] ?? ":00");
+}
 
 /** An error with a message key that the interface translates. */
 export class FormatError extends Error {

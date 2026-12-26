@@ -1,27 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { packagedFonts } from "@docx-editor.dev/fonts";
-import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useDocxEditor, useEditorState, useFonts, useZoom } from "@docx-editor.dev/react";
+import { definePopup, DocxEditor, LocaleProvider, useChromeTranslate, useDocxEditor, useEditorState, useFonts, usePaneRequest, useZoom } from "@docx-editor.dev/react";
 import type { DocxEditorInstance } from "@docx-editor.dev/core/editor";
 import en from "@docx-editor.dev/i18n/en";
 import tr from "@docx-editor.dev/i18n/tr";
-import { Info, X } from "lucide-react";
-import { setUi, useUi } from "../actions";
+import { Info, MessageSquarePlus, X } from "lucide-react";
+import { run, setUi, useUi } from "../actions";
 import { installCharts } from "../charts";
 import { usePinchZoom } from "../android";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { toast } from "../dialogs";
+import { setTheme } from "../effects";
 import { changed, describeLosses, documentOf, editorDocx, rebuild, setEditor, stopProtection, update, type Doc } from "../documents";
 import { hasPassword } from "../formats";
 import { t, useLanguage } from "../i18n";
+import { showLineNumbers } from "../line-numbers";
 import { hidePageBreaks } from "../page-breaks";
-import { choosePdf, isAndroid, printPage, writePdf } from "../platform";
+import { choosePdf, isAndroid, isMac, printPage, writePdf } from "../platform";
 import { displayMode, MODULES, useRemarks } from "../review";
 import { changeSettings, useCompact, useDark, useSettings } from "../settings";
+import { askAuthor } from "../tracking";
+import { FormatExtras } from "./FormatExtras";
 import { OutlinePane } from "./OutlinePane";
 import { PrintView } from "./PrintView";
 import { ReviewPane } from "./ReviewPane";
 import { SearchPanel } from "./SearchPanel";
-import { selectFailure, selectLocked, selectProtection } from "./selectors";
+import { selectChart, selectFailure, selectHasSelection, selectLocked, selectProtection, selectViewing } from "./selectors";
 import { Tabs, Topbar } from "./Topbar";
 
 const CATALOGS = { en, tr };
@@ -32,8 +36,19 @@ const popups = {
   hyperlink: definePopup(DocxEditor.HyperLink),
   contentControl: definePopup(DocxEditor.ContentControl),
   equation: definePopup(DocxEditor.Equation),
-  contextMenu: definePopup(DocxEditor.ContextMenu),
+  contextMenu: definePopup(TextMenu),
 };
+
+/** What a right click offers, with one thing of our own. */
+function TextMenu(props: Parameters<typeof DocxEditor.ContextMenu>[0]) {
+  const selected = useEditorState(selectHasSelection);
+  const viewing = useEditorState(selectViewing);
+  return (
+    <DocxEditor.ContextMenu {...props}>
+      {selected && !viewing && <DocxEditor.ContextMenu.Item label={t("addComment")} icon={<MessageSquarePlus size={18} strokeWidth={1.8} />} shortcut={isMac ? "⌥⌘M" : "Ctrl+Alt+M"} onSelect={() => run("comment")} />}
+    </DocxEditor.ContextMenu>
+  );
+}
 
 function EditorToolbar({ pageSetup }: { pageSetup: () => void }) {
   const translate = useChromeTranslate();
@@ -41,8 +56,8 @@ function EditorToolbar({ pageSetup }: { pageSetup: () => void }) {
   const locked = useEditorState(selectLocked);
   return (
     <div className={locked ? "format-bar locked" : "format-bar"}>
-      <Menu t={translate} preset={false} onPageSetup={pageSetup} className="alwrite-menu"><Menu.Insert /><Menu.Format /></Menu>
-      {/* Zoom is in the bar above; reviewing is not part of this app. */}
+      <Menu t={translate} preset={false} onPageSetup={pageSetup} className="alwrite-menu"><Menu.Insert /><Menu.Format><FormatExtras /></Menu.Format></Menu>
+      {/* Zoom is in the bar above; reviewing has a pane. */}
       <Toolbar t={translate} className="alwrite-toolbar">
         <Toolbar.Group id="zoom" hidden />
         <Toolbar.Group id="review" hidden />
@@ -74,10 +89,12 @@ function LossNotice({ doc }: { doc: Doc }) {
 /** Says why typing does nothing in some documents, and offers the way out where there is one. */
 function ProtectionNotice({ doc }: { doc: Doc }) {
   const whole = useEditorState(selectProtection);
+  const { author } = useSettings();
+  const editor = useDocxEditor();
   const parts = doc.undo?.protection;
   if (doc.mode !== "edit" || doc.protectionSeen) return null;
   if (!parts && (!whole || whole.edit === "trackedChanges")) {
-    return doc.tracked && <Notice onClose={() => update(doc.key, { protectionSeen: true })}><span>{t("trackedNotice")}</span></Notice>;
+    return doc.tracking && !author && <Notice onClose={() => update(doc.key, { protectionSeen: true })}><span>{t("trackedNotice")}</span><button type="button" className="secondary-button small" onClick={() => void askAuthor().then(() => editor?.focus())}>{t("enterName")}</button></Notice>;
   }
   const password = parts ? hasPassword(parts) : whole!.password;
   return (
@@ -93,9 +110,19 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const { outline, review, changes } = useSettings();
   const compact = useCompact();
   const remarks = useRemarks();
-  const showReview = remarks.length > 0 && (compact ? overlay && active : review);
-  const toggleReview = () => compact ? setUi({ review: !overlay }) : changeSettings({ review: !review });
+  // Documents without comments open without the list, until somebody wants to write one.
+  const showReview = active && overlay || !compact && review && remarks.length > 0;
+  const openReview = (open: boolean) => { setUi({ review: open }); if (!compact) changeSettings({ review: open }); };
+  const [composing, setComposing] = useState(false);
   const editor = useDocxEditor();
+  const comment = () => {
+    if (doc.mode === "view") return;
+    openReview(true);
+    if (!editor!.snapshot().selectionCollapsed) setComposing(true);
+  };
+  const chart = useEditorState(selectChart);
+  const [chartPane, setChartPane] = useState(false);
+  usePaneRequest(() => setChartPane(true));
   useEffect(() => { editor?.exec({ type: "setReviewDisplayMode", mode: displayMode(changes) }); }, [editor, changes]);
   const failure = useEditorState(selectFailure);
   const broken = Boolean(failure);
@@ -103,6 +130,8 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
   const [pageSetup, setPageSetup] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   useEffect(() => hidePageBreaks(canvas.current!), []);
+  useEffect(() => editor ? showLineNumbers(canvas.current!, editor) : undefined, [editor]);
+  useEffect(() => { if (editor) setTheme(canvas.current!, editor); }, [editor]);
   usePinchZoom(canvas, useZoom());
   /** `pdf` is the name of the file to write; without one it goes to the printer. */
   const [printing, setPrinting] = useState<{ bytes: Uint8Array; pdf: string | null } | null>(null);
@@ -139,7 +168,7 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
 
   return (
     <>
-      <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} review={remarks.length ? { count: remarks.filter(({ item }) => changes || item.kind === "comment").length, open: showReview, toggle: toggleReview } : null} />
+      <Topbar doc={doc} active={active} print={print} exportPdf={exportPdf} pageSetup={openPageSetup} review={{ count: remarks.filter(({ item }) => changes || item.kind === "comment").length, open: showReview, toggle: () => openReview(!showReview), comment }} />
       <Tabs />
       {doc.mode === "edit" && <EditorToolbar pageSetup={openPageSetup} />}
       <LossNotice doc={doc} />
@@ -152,7 +181,8 @@ function Workspace({ doc, active }: { doc: Doc; active: boolean }) {
           {failure && <div className="failure" role="alert"><strong>{t("errorEditor")}</strong><small>{failure.code}</small></div>}
           <DocxEditor.RefusalNotice />
         </div>
-        {showReview && <ReviewPane remarks={remarks} onClose={toggleReview} />}
+        {chartPane && chart ? <DocxEditor.SidePanel className="chart-pane" onClose={() => setChartPane(false)} />
+          : showReview && <ReviewPane doc={doc} remarks={remarks} composing={composing} setComposing={setComposing} onClose={() => openReview(false)} />}
         {assistant && <AssistantPanel doc={doc} />}
       </div>
       <DocxEditor.PageSetupDialog open={pageSetup} onClose={() => setPageSetup(false)} />
@@ -166,7 +196,7 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   const dark = useDark();
   const fonts = useFonts(packagedFonts());
   useMemo(() => installCharts(LOCALES[language]), [language]);
-  const { changes } = useSettings();
+  const { changes, author } = useSettings();
   const [editor, setReady] = useState<DocxEditorInstance | null>(null);
   const onReady = useCallback((ready: unknown) => { setEditor(doc.key, ready as DocxEditorInstance); setReady(ready as DocxEditorInstance); }, [doc.key]);
   const onChange = useCallback((change: { source?: string }) => { if (!change.source) changed(doc.key); }, [doc.key]);
@@ -179,7 +209,7 @@ export function DocumentView({ doc, active }: { doc: Doc; active: boolean }) {
   return (
     <div className={className} inert={!active}>
       <LocaleProvider i18n={CATALOGS[language]}>
-        <DocxEditor.Root document={doc.bytes} fonts={fonts} mode={doc.mode} locale={LOCALES[language]} measurementUnit="cm" colorMode={dark ? "dark" : "light"}
+        <DocxEditor.Root document={doc.bytes} fonts={fonts} mode={doc.mode === "edit" && doc.tracking && author ? "suggesting" : doc.mode} author={author || undefined} locale={LOCALES[language]} measurementUnit="cm" colorMode={dark ? "dark" : "light"}
           modules={MODULES} reviewDisplayMode={displayMode(changes)} popups={popups} onReady={onReady} onChange={onChange} onFontError={console.error}>
           <Workspace doc={doc} active={active} />
         </DocxEditor.Root>

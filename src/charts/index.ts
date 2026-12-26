@@ -3,8 +3,12 @@
 
 import { findGraphicData, installDrawingRenderers, readOoxmlPart } from "@docx-editor.dev/core/store";
 import { escapeXml } from "../formats/xml";
-import { drawChart, type Point, type Shape, type Text } from "./draw";
+import { t } from "../i18n";
+import { drawChart } from "./draw";
 import { attribute, children, readChart, type Element, type TextStyle } from "./read";
+import { readNewChart } from "./read-new";
+import type { Point, Shape, Text } from "./shapes";
+import { BOLD, REGULAR } from "./widths";
 
 type Renderers = Parameters<typeof installDrawingRenderers>[0];
 type ChartRenderer = NonNullable<Renderers["chart"]>;
@@ -17,9 +21,13 @@ const emu = (points: readonly Point[]) => points.map(({ x, y }) => ({ x: Math.ro
 
 let canvas: CanvasRenderingContext2D | null | undefined;
 function measure(text: string, style: TextStyle): number {
+  if (/^(calibri|carlito)\b/i.test(style.font ?? "Calibri")) {
+    const widths = style.bold ? BOLD : REGULAR;
+    return [...text].reduce((sum, letter) => sum + (widths.get(letter.codePointAt(0)!) || 0.6), 0) * style.size;
+  }
   canvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (!canvas) return text.length * style.size * 0.52;
-  canvas.font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}100px ${JSON.stringify(style.font ?? "Calibri")}, Carlito, sans-serif`;
+  canvas.font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}100px ${JSON.stringify(style.font)}, sans-serif`;
   return (canvas.measureText(text).width * style.size) / 100;
 }
 
@@ -53,7 +61,8 @@ const known = new WeakMap<object, Map<string, Projection | null>>();
 
 const render: ChartRenderer = (anchor, extent, context) => {
   const chart = children(findGraphicData(anchor) as Element | null, "chart")[0];
-  const part = chart && context.resolveChartPart?.(chart as never);
+  const old = chart && context.resolveChartPart?.(chart as never);
+  const part = old ?? (chart && context.resolveChartexPart?.(chart as never));
   if (!part || !(extent.cx > 0 && extent.cy > 0)) return null;
   const scheme = context.resolveSchemeColor ?? (() => null);
   // The same picture for as long as chart, size, colours and language stay the same.
@@ -65,7 +74,9 @@ const render: ChartRenderer = (anchor, extent, context) => {
 
   function project(): Projection | null {
     try {
-      const model = readChart(part!.chartSpace as Element, scheme as never, part!.themeFaces.minor);
+      const [space, face] = [part!.chartSpace as Element, part!.themeFaces.minor];
+      const model = old ? readChart(space, scheme as never, face)
+        : readNewChart(space, scheme as never, face, { title: t("chartTitle"), increase: t("chartIncrease"), decrease: t("chartDecrease"), total: t("chartTotal") }, locale);
       if (!model) return null;
       const { shapes, texts } = drawChart(model, extent.cx / EMU, extent.cy / EMU, { scheme, locale, measure });
       const components = shapes.map(component);

@@ -25,6 +25,11 @@ export function SettingsDialog() {
       <Choices label={t("openMode")} value={settings.openMode} options={[["edit", t("edit")], ["view", t("view")]]} onChange={(openMode) => changeSettings({ openMode })} hint={t("openModeHint")} />
       <Choices label={t("theme")} value={settings.theme} options={[["system", t("system")], ["light", t("themeLight")], ["dark", t("themeDark")]]} onChange={(theme) => changeSettings({ theme })} />
       <Choices label={t("language")} value={settings.language} options={[["system", t("system")], ["tr", "Türkçe"], ["en", "English"]]} onChange={(language) => changeSettings({ language })} />
+      <div className="setting">
+        <label htmlFor="author">{t("author")}</label>
+        <input id="author" type="text" defaultValue={settings.author} maxLength={100} autoComplete="off" spellCheck={false} onBlur={(event) => changeSettings({ author: event.target.value.trim() })} />
+        <small>{t("authorHint")}</small>
+      </div>
       <AssistantSettings />
     </Dialog>
   );

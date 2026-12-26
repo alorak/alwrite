@@ -13,14 +13,14 @@ export const setUi = store.set;
 export const getUi = store.get;
 
 /** What only the document on screen can do: zooming, printing, exporting. It registers itself here. */
-type ViewAction = "zoom-in" | "zoom-out" | "zoom-reset" | "fit-width" | "print" | "export-pdf" | "page-setup" | "toggle-mode" | "undo" | "redo" | "select-all";
+type ViewAction = "zoom-in" | "zoom-out" | "zoom-reset" | "fit-width" | "print" | "export-pdf" | "page-setup" | "toggle-mode" | "undo" | "redo" | "select-all" | "comment";
 let view: ((action: ViewAction) => void) | null = null;
 export function registerView(handler: (action: ViewAction) => void) {
   view = handler;
   return () => { if (view === handler) view = null; };
 }
 
-const VIEW_ACTIONS = new Set<string>(["zoom-in", "zoom-out", "zoom-reset", "fit-width", "print", "export-pdf", "page-setup", "toggle-mode", "undo", "redo", "select-all"]);
+const VIEW_ACTIONS = new Set<string>(["zoom-in", "zoom-out", "zoom-reset", "fit-width", "print", "export-pdf", "page-setup", "toggle-mode", "undo", "redo", "select-all", "comment"]);
 const TEXT_COMMANDS: Record<string, string> = { undo: "undo", redo: "redo", "select-all": "selectAll" };
 
 export function run(action: string) {
@@ -75,8 +75,8 @@ const KEYS: Record<string, string> = {
 
 export function onKeyDown(event: KeyboardEvent) {
   const command = platform.isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (!command || event.altKey) return;
-  const action = KEYS[(event.shiftKey ? "shift+" : "") + event.key.toLowerCase()];
+  // As in Word. With Alt the key itself may be another character.
+  const action = !command ? undefined : event.altKey ? (event.code === "KeyM" && !event.shiftKey ? "comment" : undefined) : KEYS[(event.shiftKey ? "shift+" : "") + event.key.toLowerCase()];
   if (!action) return;
   // A browser keeps its own shortcuts for tabs and windows.
   if (!platform.native && (action === "new" || action === "close")) return;

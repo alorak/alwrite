@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 app="${1:-$PWD/src-tauri/target/universal-apple-darwin/release/bundle/macos/alwrite.app}"
 rm -rf smoke; mkdir smoke
 for kind in docx doc odt; do cp "tests/fixtures/rapor.$kind" "smoke/first.$kind"; done
-cp tests/fixtures/rapor.docx "smoke/ikinci ğ.docx"
+cp tests/fixtures/rapor.docx "smoke/ikinci ğ.docx"; cp tests/fixtures/yenilikler.docx smoke/
 
 codesign --verify --deep --strict "$app"
 lipo -archs "$app/Contents/MacOS/alwrite"
@@ -69,6 +69,16 @@ echo "ok: a PDF is written"; shot pdf-saved
 keys -e 'keystroke "p" using command down'
 sees print "Copies|Printer|Paper Size"
 keys -e 'key code 53'; sleep 2
+
+# Charts, comments, tracked changes, line numbers and text effects, on the screen and on paper.
+open -a "$app" smoke/yenilikler.docx
+sees features "Comments and changes"
+keys -e 'keystroke "p" using {command down, shift down}' -e 'delay 4' -e 'key code 36'
+for _ in $(seq 1 30); do [ -s smoke/yenilikler.pdf ] && break; sleep 1; done
+[ -s smoke/yenilikler.pdf ] || fail "no PDF of the new features"
+swift scripts/pdf-text.swift smoke/yenilikler.pdf | tee smoke/pdf.txt
+grep -q "^2 pages:.*Marmara" smoke/pdf.txt || fail "the PDF of the new features is not complete"
+echo "ok: charts and effects are on paper"
 
 keys -e 'keystroke "," using command down'; sleep 2; shot settings; keys -e 'key code 53'; sleep 1
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true

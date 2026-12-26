@@ -128,6 +128,38 @@ export function restoreDocx(docx: Uint8Array, undo: Undo): Uint8Array {
   return pack(files);
 }
 
+const addLast = (xml: string, root: string, element: string) =>
+  xml.replace(new RegExp(`(<${root}\\b[^>]*?)/>\\s*$`), `$1></${root}>`).replace(new RegExp(`</${root}>\\s*$`), () => `${element}</${root}>`);
+
+// What may stand before it in the settings; Word minds the order.
+const BEFORE_TRACKING = "writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges bordersDoNotSurroundHeader bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors hideGrammaticalErrors activeWritingStyle proofState formsDesign attachedTemplate linkStyles stylePaneFormatFilter stylePaneSortMethod documentType mailMerge revisionView".split(" ");
+
+/** Tells Word, too, whether changes are to be marked from now on. */
+export function trackChanges(docx: Uint8Array, on: boolean): Uint8Array {
+  const files = unzip(docx);
+  if (!files[SETTINGS]) {
+    const relations = "word/_rels/document.xml.rels";
+    if (!on || !files["word/document.xml"]) return docx;
+    files[SETTINGS] = bytes(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`);
+    files[relations] ??= bytes(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`);
+    edit(files, relations, (xml) => addLast(xml, "Relationships", `<Relationship Id="alwriteSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>`));
+    edit(files, "[Content_Types].xml", (xml) => addLast(xml, "Types", `<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>`));
+  }
+  edit(files, SETTINGS, (xml) => {
+    const without = xml.replace(/<w:trackRevisions\b[^>]*?(?:\/>|>\s*<\/w:trackRevisions>)/g, "");
+    if (!on) return without;
+    const open = without.replace(/(<w:settings\b[^>]*?)\/>/, "$1></w:settings>");
+    const at = /<w:settings\b[^>]*>/.exec(open)!;
+    let end = at.index + at[0].length;
+    for (const name of BEFORE_TRACKING) {
+      const found = [...open.matchAll(new RegExp(`<w:${name}\\b(?:[^>]*/>|[^>]*>[\\s\\S]*?</w:${name}>)`, "g"))].at(-1);
+      if (found) end = Math.max(end, found.index + found[0].length);
+    }
+    return `${open.slice(0, end)}<w:trackRevisions/>${open.slice(end)}`;
+  });
+  return pack(files);
+}
+
 export function unprotect(docx: Uint8Array): Uint8Array {
   const files = unzip(docx);
   removeProtection(files);

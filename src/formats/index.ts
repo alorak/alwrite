@@ -15,7 +15,7 @@ import { completeDocx, limitDepth, unpack } from "./recover";
 
 export { FormatError, type Loss } from "./model";
 export { hasPassword } from "./protection";
-export { restoreDocx, unprotect, type Undo } from "./compat";
+export { restoreDocx, trackChanges, unprotect, type Undo } from "./compat";
 export { encryptOdt, encryptOffice, type Secret } from "./crypto";
 type Files = Record<string, Uint8Array>;
 export type Format = "docx" | "doc" | "odt";
@@ -26,7 +26,7 @@ export interface Opened {
   losses: Loss[];
   /** What was changed for the editor and has to be put back on saving. */
   undo: Undo | null;
-  /** The author wants changes marked, which the editor cannot do. */
+  /** The author wants changes marked. */
   tracked: boolean;
   /** What opened it; saving encrypts it again. */
   secret: Secret | null;
@@ -84,7 +84,7 @@ function fromModel(format: Format, model: DocModel): Opened {
   let docx = writeDocx(model);
   const files = unzip(docx);
   if (limitDepth(files)) docx = pack(files);
-  return { format, docx, losses: [...model.losses], undo: null, tracked: false, secret: null, repaired: false };
+  return { format, docx, losses: [...model.losses], undo: null, tracked: model.tracking ?? false, secret: null, repaired: false };
 }
 
 /** For files the editor refuses: reads what it can and writes a new document from that. */

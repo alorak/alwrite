@@ -1,8 +1,11 @@
 import { readOoxmlPart } from "@docx-editor.dev/core/store";
+import { BOLD, REGULAR } from "../src/charts/widths";
 import { describe, expect, it } from "vitest";
 import { drawChart } from "../src/charts/draw";
 import { formatNumber } from "../src/charts/format";
 import { readChart, type Element } from "../src/charts/read";
+import { binsOf, readNewChart, spreadOf } from "../src/charts/read-new";
+import { tiles } from "../src/charts/tree";
 
 const NS = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
 const cache = (values: (string | number | null)[], kind: "str" | "num") => `<c:${kind}Ref><c:${kind}Cache><c:ptCount val="${values.length}"/>${values.map((value, index) => value === null ? "" : `<c:pt idx="${index}"><c:v>${value}</c:v></c:pt>`).join("")}</c:${kind}Cache></c:${kind}Ref>`;
@@ -70,8 +73,8 @@ describe("charts", () => {
     // Without stored values there is nothing to draw, and an empty frame would hide that.
     expect(draw(`<c:barChart><c:barDir val="col"/>${series(0, "One", [])}${IDS}</c:barChart>`)).toBeNull();
     expect(draw(`<c:pieChart>${series(0, "One", [0, 0])}</c:pieChart>`, "", "")).not.toBeNull();
-    for (const kind of ["radarChart", "areaChart", "scatterChart", "bubbleChart", "stockChart"]) expect(() => draw(`<c:${kind}>${series(0, "One", [null, null])}${IDS}</c:${kind}>`)).not.toThrow();
-    expect(draw(`<c:surfaceChart>${series(0, "One", [1])}${IDS}</c:surfaceChart>`)).toBeNull();
+    for (const kind of ["radarChart", "areaChart", "surfaceChart", "surface3DChart", "scatterChart", "bubbleChart", "stockChart"]) expect(() => draw(`<c:${kind}>${series(0, "One", [null, null])}${IDS}</c:${kind}>`)).not.toThrow();
+    expect(draw(`<c:mapChart>${series(0, "One", [1])}${IDS}</c:mapChart>`)).toBeNull();
   });
 });
 
@@ -81,4 +84,66 @@ describe("number formats", () => {
     [-12, "0;(0)", "en-US", "(12)"], [12, '0 "TL"', "tr-TR", "12 TL"], [3.14159265358979, "General", "en-US", "3.141592654"], [0.1 + 0.2, null, "en-US", "0.3"],
     [45292, "dd.mm.yyyy", "tr-TR", "01.01.2024"], [45292.5, "h:mm", "en-US", "12:00"], [45292, "mmm yy", "en-US", "Jan 24"], [5, "[Red]0", "en-US", "5"], [7, "[$€-407]0", "en-US", "€7"],
   ])("writes %s as %s", (value, code, locale, shown) => expect(formatNumber(value, code, locale)).toBe(shown));
+});
+
+describe("surfaces", () => {
+  it("colours what lies between two marks, and names it in the legend", () => {
+    const plot = `<c:surfaceChart>${series(0, "Front", [0, 10, 20])}${series(1, "Back", [0, 10, 20])}${IDS}</c:surfaceChart>`;
+    expect(draw(plot, '<c:legend><c:legendPos val="b"/></c:legend>')!.texts.map(({ text }) => text)).toEqual(expect.arrayContaining(["0-5", "5-10", "Q1", "Q3"]));
+    const across = (color: string) => draw(plot)!.shapes.filter((shape) => shape.fill?.color === color).flatMap(({ paths }) => paths.flat()).map(({ x }) => x);
+    // The slope goes up from left to right, and so do its colours.
+    expect(Math.max(...across("111111"))).toBeCloseTo(Math.min(...across("222222")));
+    expect(Math.max(...across("222222"))).toBeCloseTo(Math.min(...across("333333")));
+  });
+});
+
+describe("charts since Office 2016", () => {
+  const CX = 'xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+  const level = (values: (string | number)[]) => `<cx:lvl ptCount="${values.length}">${values.map((value, at) => `<cx:pt idx="${at}">${value}</cx:pt>`).join("")}</cx:lvl>`;
+  const newer = (layout: string, names: string[][], values: number[], more = "", others = "") => {
+    const read = readOoxmlPart(`<cx:chartSpace ${CX}><cx:chartData><cx:data id="0"><cx:strDim type="cat">${names.map(level).join("")}</cx:strDim><cx:numDim type="val">${level(values)}</cx:numDim></cx:data></cx:chartData><cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="${layout}"><cx:dataLabels><cx:visibility categoryName="1" value="0"/></cx:dataLabels><cx:dataId val="0"/>${more}</cx:series>${others}</cx:plotAreaRegion><cx:axis id="0"><cx:catScaling gapWidth="0.5"/><cx:tickLabels/></cx:axis><cx:axis id="1"><cx:valScaling/><cx:tickLabels/></cx:axis></cx:plotArea></cx:chart></cx:chartSpace>`, { name: "/word/charts/chartEx1.xml", contentType: "application/xml" });
+    if (!read.ok) throw new Error("unreadable");
+    const scheme = (name: string) => SCHEME[name] ?? null;
+    const chart = readNewChart(read.part.root as Element, scheme as never, "Calibri", { title: "Title", increase: "Up", decrease: "Down", total: "Sum" }, "en-US");
+    return chart && { chart, ...drawChart(chart, 300, 200, { scheme, locale: "en-US", measure: (text, style) => text.length * style.size * 0.5 }) };
+  };
+
+  it("lets the steps of a waterfall start where the last one ended", () => {
+    const { chart } = newer("waterfall", [["Start", "Sales", "Rent", "End"]], [100, 50, -30, 120], '<cx:layoutPr><cx:subtotals><cx:idx val="0"/><cx:idx val="3"/></cx:subtotals></cx:layoutPr>')!;
+    const [up, down, total] = chart.plots[0]!.series;
+    expect(up!.spans).toEqual([undefined, { from: 100, to: 150 }, undefined, undefined]);
+    expect(down!.spans![2]).toEqual({ from: 150, to: 120 });
+    expect(total!.spans![3]).toEqual({ from: 0, to: 120 });
+  });
+
+  it("sorts the columns of a Pareto chart and adds them up", () => {
+    const { chart } = newer("clusteredColumn", [["a", "b", "a", "c"]], [1, 5, 1, 3], "<cx:layoutPr><cx:aggregation/></cx:layoutPr>", '<cx:series layoutId="paretoLine" ownerIdx="0"/>')!;
+    expect(chart.plots.map(({ series: [first] }) => [first!.categories!.values, first!.values.values])).toEqual([[["b", "c", "a"], [5, 3, 2]], [["b", "c", "a"], [0.5, 0.8, 1]]]);
+  });
+
+  it("counts values in ranges and finds quarters", () => {
+    expect(binsOf([1, 2, 3, 4, 5, 6, 7, 8, 9], null, String).reduce((sum, { count }) => sum + count, 0)).toBe(9);
+    expect(spreadOf([1, 2, 3, 4, 5, 6, 7, 100])).toMatchObject({ low: 2.25, median: 4.5, high: 6.75, from: 1, to: 7, dots: [100] });
+    expect(spreadOf([1, 2, 3, 4], { inclusive: true })).toMatchObject({ low: 1.75, high: 3.25 });
+  });
+
+  it("gives every part of a whole its share", () => {
+    const names = [["x", "y", "", "z"], ["A", "A", "A", "B"]];
+    const { chart, texts } = newer("treemap", names, [6, 2, 1, 3])!;
+    expect(chart.plots[0]!.tree!.parts.map(({ name, size, parts }) => [name, size, parts.map((part) => part.name)])).toEqual([["A", 9, ["x", "y", ""]], ["B", 3, ["z"]]]);
+    expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(["A", "x", "B"]));
+    const area = { x: 0, y: 0, w: 120, h: 100 };
+    const boxes = tiles(chart.plots[0]!.tree!.parts, area);
+    expect(boxes.map(({ w, h }) => Math.round(w * h))).toEqual([9000, 3000]);
+    expect(newer("sunburst", names, [6, 2, 1, 3])!.shapes.filter((shape) => shape.fill?.color === "111111")).toHaveLength(3);
+  });
+
+  it("leaves maps to the picture in the file", () => expect(newer("regionMap", [["TR"]], [1])).toBeNull());
+});
+
+it("the widths of letters need no font", () => {
+  const width = (letter: string, table = REGULAR) => table.get(letter.codePointAt(0)!)!;
+  expect(width("a")).toBeCloseTo(0.479, 2); // As in Calibri.
+  expect(width("W", BOLD)).toBeGreaterThan(width("i", BOLD) * 3);
+  for (const letter of "ğĞıİşŞçÇöÖüÜ€–…") expect(width(letter), letter).toBeGreaterThan(0.2);
 });

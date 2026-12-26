@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 import { selectCurrentPage } from "./selectors";
 import { useEditorState, useZoom } from "@docx-editor.dev/react";
-import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
+import { BookOpen, Ellipsis, FileDown, FilePlus2, FolderOpen, Info, Minus, MessageSquareText, MoveHorizontal, PanelLeft, PencilLine, PenLine, Plus, Printer, Save, SaveAll, Search, Settings, Sparkles, FileSliders, X } from "lucide-react";
 import { registerView, run, setUi, useUi } from "../actions";
 import { editorOf, activate, closeDocument, update, useDocuments, type Doc } from "../documents";
 import { percent, t } from "../i18n";
 import { isAndroid, isMac, native } from "../platform";
+import { setTracking } from "../tracking";
 import { changeSettings, useCompact, useSettings } from "../settings";
 import { Dropdown, type MenuItem } from "./Dropdown";
 
@@ -15,11 +16,11 @@ function Brand() {
   return <div className="brand"><span className="brand-title">al<span className="brand-dot">write</span></span></div>;
 }
 
-/** The list of comments and changes, if the document has any. */
-export interface Review { count: number; open: boolean; toggle: () => void }
+/** The list of comments and changes, and what starts one. */
+export interface Review { count: number; open: boolean; toggle: () => void; comment: () => void }
 
 /** Only while editing or viewing a document; the parts that need the editor. */
-function DocumentControls({ doc, active, print, exportPdf, pageSetup, review }: { review: Review | null; doc: Doc; active: boolean; print: () => void; exportPdf: () => void; pageSetup: () => void }) {
+function DocumentControls({ doc, active, print, exportPdf, pageSetup, review }: { review: Review; doc: Doc; active: boolean; print: () => void; exportPdf: () => void; pageSetup: () => void }) {
   const page = useEditorState(selectCurrentPage);
   const { search, assistant } = useUi();
   const { outline } = useSettings();
@@ -40,6 +41,7 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup, review }: 
       case "page-setup": pageSetup(); break;
       case "undo": case "redo": editorOf(doc.key)?.exec({ type: action }); break;
       case "select-all": editorOf(doc.key)?.exec({ type: "selectAll" }); break;
+      case "comment": review.comment(); break;
       case "toggle-mode": setMode(doc.mode === "edit" ? "view" : "edit"); break;
     }
   }) : undefined);
@@ -70,7 +72,7 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup, review }: 
         {!compact && <button type="button" className="icon-button" aria-pressed={outline} title={t("togglePane")} aria-label={t("togglePane")} onClick={() => changeSettings({ outline: !outline })}><PanelLeft /></button>}
         <button type="button" className="icon-button" aria-pressed={search} title={`${t("find")} (${key("F")})`} aria-label={t("find")} onClick={() => setUi({ search: !search })}><Search /></button>
         {!compact && <button type="button" className="icon-button" title={`${t("print")} (${key("P")})`} aria-label={t("print")} onClick={print}><Printer /></button>}
-        {!compact && review && <button type="button" className="icon-button review-button" aria-pressed={review.open} title={t("review")} aria-label={t("review")} onClick={review.toggle}><MessageSquareText />{review.count > 0 && <b>{review.count > 99 ? "99+" : review.count}</b>}</button>}
+        {!compact && <button type="button" className="icon-button review-button" aria-pressed={review.open} title={t("review")} aria-label={t("review")} onClick={review.toggle}><MessageSquareText />{review.count > 0 && <b>{review.count > 99 ? "99+" : review.count}</b>}</button>}
         <button type="button" className="icon-button assistant-button" aria-pressed={assistant} title={t("aiOpen")} aria-label={t("aiOpen")} onClick={() => setUi({ assistant: !assistant })}><Sparkles /><span>{t("aiTitle")}</span></button>
       </div>
       <button type="button" className={`${doc.dirty ? "primary-button" : "secondary-button"} save-button`} disabled={doc.busy} title={`${t("save")} (${key("S")})`} aria-label={t("save")} onClick={() => run("save")}><Save /><span>{t("save")}</span></button>
@@ -78,7 +80,7 @@ function DocumentControls({ doc, active, print, exportPdf, pageSetup, review }: 
   );
 }
 
-export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review = null }: { review?: Review | null; doc: Doc | null; active?: boolean; print?: () => void; exportPdf?: () => void; pageSetup?: () => void }) {
+export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review }: { review?: Review; doc: Doc | null; active?: boolean; print?: () => void; exportPdf?: () => void; pageSetup?: () => void }) {
   const compact = useCompact();
   const { outline } = useSettings();
   const items: (MenuItem | null)[] = [
@@ -89,6 +91,7 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review
       ...(compact ? [{ id: "print", label: t("print"), icon: <Printer />, run: () => run("print") }] : []),
       { id: "exportPdf", label: t("exportPdf"), icon: <FileDown />, shortcut: key("P", true), run: () => run("export-pdf") },
       { id: "pageSetup", label: t("pageSetup"), icon: <FileSliders />, disabled: doc.mode === "view", run: () => run("page-setup") },
+      { id: "track", label: t("trackChanges"), icon: <PenLine />, checked: doc.tracking, disabled: doc.mode === "view", run: () => void setTracking(doc.key, !doc.tracking) },
       ...(compact ? [
         null,
         { id: "outline", label: t("outline"), icon: <PanelLeft />, run: () => changeSettings({ outline: !outline }) },
@@ -107,7 +110,7 @@ export function Topbar({ doc, active = true, print, exportPdf, pageSetup, review
       {!(compact && doc) && <Brand />}
       {doc && <span className="file-label" title={doc.name}>{doc.name}{doc.dirty && <span className="dirty-dot" title={t("unsaved")} role="img" aria-label={t("unsaved")} />}</span>}
       {doc && doc.format !== "docx" && <span className="format-chip">{doc.format.toUpperCase()}</span>}
-      {doc ? <DocumentControls doc={doc} active={active} print={print!} exportPdf={exportPdf!} pageSetup={pageSetup!} review={review} /> : <div className="toolbar-spacer" />}
+      {doc ? <DocumentControls doc={doc} active={active} print={print!} exportPdf={exportPdf!} pageSetup={pageSetup!} review={review!} /> : <div className="toolbar-spacer" />}
       {!doc && <button type="button" className="primary-button" onClick={() => run("open")}><FolderOpen />{t("open")}</button>}
       <Dropdown label={t("more")} className="icon-button menu-button" button={<Ellipsis />} items={items} />
     </header>

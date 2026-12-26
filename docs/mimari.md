@@ -31,7 +31,8 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 - `scripts/patch-editor.mjs`: `npm install` sonrasında motorda Word'den ayrılan yerleri düzeltir. Motorun sürümü değişip kod uymazsa kurulum durur.
 - `doc-read.ts`: Word 97–2003 ikili biçimi [MS-DOC]. Kutusu `ole.ts`, çizimleri `escher.ts`. Uzun satır özellikleri ayrı `Data` akışındadır.
 - `doc-old.ts`: Word 6/95 dosyalarından yalnızca metin.
-- DOC ve ODT'de değişiklik izleme: silinenler atılır, eklenenler kalır. Sonu silinmiş paragraf bir sonrakiyle birleşir.
+- DOC ve ODT'de yorumlar ve izlenen değişiklikler modeldeki `Comment` ve `Tracked` ile taşınır.
+- Satır numaraları ODT'de belgenin tek ayarıdır. Bölümler arasındaki fark, numarasız ya da baştan sayan paragraflarla yazılır; aralık ve uzaklık numaralı ilk bölümden alınır.
 - Bozuk dosya uygulamayı düşürmez: isteğe bağlı parçalar `optional()` içinde okunur, kalan hatalar `FormatError` olur.
 
 ## Ön yüz (`src/`)
@@ -44,7 +45,8 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 | `android.ts` | Düzenleyicinin dokunmatik ekran ve ekran klavyesiyle çalışması için gerekenler |
 | `components/DocumentView.tsx` | Bir belgenin düzenleyicisi, araç çubuğu ve bölmeleri |
 | `components/PrintView.tsx` | Yazdırma ve PDF |
-| `components/ReviewPane.tsx`, `review.ts` | Yorumlar ve izlenen değişiklikler |
+| `components/ReviewPane.tsx`, `review.ts`, `tracking.ts` | Yorumlar ve izlenen değişiklikler |
+| `line-numbers.ts`, `effects.ts` | Satır numaraları ve yazı efektleri |
 | `charts/` | Grafikler |
 | `page-breaks.ts` | WebKit'in sayfa sonu karakterini kutu olarak çizmesini önleyen boş yazı tipi |
 | `styles.css` | alpdf'in tasarım dili; roller `--al-*`, motorunkiler `--doc-*` |
@@ -53,9 +55,11 @@ kaydet: düzenleyici ─ DOCX ─┬─ aynı dosya / yeni DOCX
 
 Motorun ücretsiz sürümü bunları dosyada korur ama göstermez. Açık lisanslı kısmındaki bağlantı noktalarına kendi modüllerimiz takılıdır; ücretli paket kullanılmaz ve örnek alınmaz.
 
-- **Grafikler.** `read.ts` dosyada kayıtlı değerleri okur, `draw.ts` bunları şekil ve yazıya çevirir, `format.ts` sayı biçimlerini uygular, `index.ts` sonucu motora verir. Motor çizimi kırpmaz; eksenin dışında kalan kısmı `draw.ts` keser. Yüzey grafikleri ile yedek resmi olmayan yeni Word grafikleri (`chartex`) çizilmez, yerlerinde kutu kalır.
+- **Grafikler.** `read.ts` dosyada kayıtlı değerleri okur, `draw.ts` bunları şekil ve yazıya çevirir, `format.ts` sayı biçimlerini uygular, `index.ts` sonucu motora verir. Motor çizimi kırpmaz; eksenin dışında kalan kısmı `draw.ts` keser. Yüzeyler `surface.ts`, yeni Word grafikleri (`chartex`) `read-new.ts` ve `tree.ts` içindedir. Calibri yazıların genişliği `widths.ts`'ten gelir (`scripts/chart-widths.py`): motor yazı tipini sonradan ve başka bir adla yükler, sistemde Calibri de olmayabilir.
 - **Yorumlar ve değişiklikler.** Motor listeyi her tuşta ister. `review.ts` belge ağacının değişmeyen parçalarının aynı nesne kalmasına dayanır: işaretli paragraflara dokunulmadıysa önceki yanıtı verir. Metin kutuları dosyada iki kez durduğundan eski Word için olan kopya sayılmaz.
-- Yazılan metin izlenmez; belge izleme istiyorsa uyarı çıkar. Yazdırma ve PDF ekranda görünen hâli verir.
+- İzleme açıkken düzenleyici motorun öneri kipinde çalışır; ad bir kez sorulur. Belge izleme istiyor ve ad yoksa uyarı çıkar. Yazdırma ve PDF ekranda görünen hâli verir.
+- **Satır numaraları.** Motor çizmez. `line-numbers.ts` hazır sayfa düzeninden sayar ve sayıyı satıra `data-line-number` olarak yazar; görüntü CSS'ten gelir, metne girmez. Word ilk sayının bir eksiğini saklar.
+- **Yazı efektleri.** `effects.ts` motorun okuma ve çizme yerine `patch-editor.mjs` ile takılır. Yansıma WebKit'in PDF'inde siyah kutuya dönüştüğü için kâğıtta ters çevrilmiş harflerle çizilir. Bulanık gölge ve parlama, Chromium'un (Windows, Android) PDF'inde macOS Önizleme'de dolu kutu göründüğü için harflerin arkasına resim olarak konur.
 
 ### Yazdırma ve PDF
 
@@ -105,6 +109,8 @@ Asistan belgeyi değiştirmez, öneri yapar. Model bir araç çağrısıyla değ
 ## Bilinen sınırlar
 
 - DOC ve ODT'den çizim şekilleri, WordArt ve karakter aralığı taşınmaz.
+- ODT'ye kaydederken Word 2010'un yazı efektleri (parlama, yansıma, geçişli dolgu) kaybolur; dış çizgi, gölge, kabartma ve oyma kalır.
+- Harita grafikleri çizilmez.
 - Bol resimli belgeler çok bellek kullanır (altı büyük belgede 2,7 GB ölçüldü).
 - Pencereye bırakılan dosyanın yolu bilinmez, bu yüzden Kaydet yer sorar.
 - Kendini güncelleme yoktur; Android'de Play günceller.
