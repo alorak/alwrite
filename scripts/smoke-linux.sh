@@ -80,7 +80,7 @@ alwrite >>smoke/app.log 2>&1 &
 wait_for "window after a crash" has_window
 sleep 6; shot recovery
 xdotool key Return                                      # The usual answer opens the draft.
-wait_for "the recovered document is open" xdotool search --name '^first.docx'
+wait_for "the recovered document is open" xdotool search --name '^first .recovered.'
 sleep 3; shot recovered
 cmp tests/fixtures/rapor.docx smoke/first.docx || fail "unsaved text reached the file"
 
